@@ -614,6 +614,7 @@
     } catch (e) { /* sin conexión o error: se reintenta solo */ }
     sincronizando = false;
     if (subidos) { toast("Subido al servidor (" + subidos + ")"); await loadRegistros(); if (state.tab !== "nuevo") render(); }
+    dispararCorreosPendientes();   // envía solo el correo de las fugas No Reparada ya subidas
     pintarEstadoSync();
   }
 
@@ -1266,7 +1267,10 @@
       if (state.pendienteId) await borrarPendiente(state.pendienteId);
       toast(state.syncMode === "cloud" && !enLinea() ? "Guardado en el celular. Se subirá cuando haya internet" : "Registro guardado ✅");
       resetForm();
-      if (enviarCorreo) { state.correoAuto = reg.id; state.tab = "lista"; }   // ir a «Hechos» a enviar el correo de la fuga no reparada
+      if (enviarCorreo) {   // se enviará solo apenas suban las fotos (ver dispararCorreosPendientes)
+        const pend = leerLS("gpfo_correo_auto", []); if (!pend.includes(reg.id)) pend.push(reg.id); guardarLS("gpfo_correo_auto", pend);
+        state.tab = "lista";
+      }
       await loadRegistros();
       sincronizar();
     } catch (e) {
@@ -1797,7 +1801,7 @@
     return `<div style="margin-top:12px;padding:12px;border:1.5px dashed var(--danger);border-radius:12px;background:#FFF6F5">
         <div class="font-semibold mb-1" style="color:#8E2019">Fuga no reparada</div>
         ${msg}
-        <div class="text-xs mt-2" style="color:var(--ink-soft)">Al guardar se preparará el correo: toca «Enviar correo» en el registro para abrir Outlook con las fotos como enlaces.</div>
+        <div class="text-xs mt-2" style="color:var(--ink-soft)">Al guardar, el correo se enviará <b>automáticamente</b> apenas suban las fotos. En «Hechos» verás la marca <b>✉ Correo enviado</b>.</div>
       </div>`;
   }
   function eventos0405() {
@@ -1834,6 +1838,45 @@
       "subject=" + encodeURIComponent(correoTxt(cfg.asunto, datos)) + "&body=" + encodeURIComponent(correoTxt(cfg.cuerpo, datos));
     if (!para) toast("No hay destinatarios para « " + (CORREO_CENTROS[d.cod] || reg.ccss || "ese centro") + " / " + (tipo === "Conexión" ? "Comercial" : "EOMR") + " ». Se abrirá el correo para escribirlos.", true);
     try { window.location.href = url; } catch (x) { toast("No se pudo abrir la app de correo", true); }
+  }
+
+  // ---- Control de «correo enviado» de fugas No Reparada ----
+  function esCorreoEnviado(r) {
+    if (r && r.correoEnviado) return true;
+    try { return !!(r && leerLS("gpfo_correo_enviado", {})[r.id]); } catch (e) { return false; }
+  }
+  function marcarCorreoEnviado(r) {
+    if (!r) return;
+    const set = leerLS("gpfo_correo_enviado", {});
+    set[r.id] = { cuando: Date.now(), por: state.operario };
+    guardarLS("gpfo_correo_enviado", set);
+    r.correoEnviado = true;                 // se ve al instante en la lista
+    const ops = leerLS("gpfo_edit_ops", []); // queda también en el servidor: control compartido
+    if (!ops.some(o => o.id === r.id && o.data && o.data.correoEnviado)) {
+      ops.push({ id: r.id, data: { correoEnviado: true, correoEnviadoEn: Date.now(), correoEnviadoPor: state.operario } });
+      guardarLS("gpfo_edit_ops", ops);
+    }
+  }
+  // Envía automáticamente (de a uno) el correo de las fugas No Reparada ya subidas
+  function dispararCorreosPendientes() {
+    let pend = leerLS("gpfo_correo_auto", []);
+    if (!pend.length) return;
+    const resto = []; let yaEnvie = false;
+    for (const id of pend) {
+      if (yaEnvie) { resto.push(id); continue; }
+      const r = state.registros.find(x => x.id === id);
+      if (!r) { resto.push(id); continue; }                                            // aún no cargado
+      if (r.local || r.editPendiente || r.fotoPendiente) { resto.push(id); continue; } // todavía sin subir las fotos
+      if (esCorreoEnviado(r)) continue;                                                // ya estaba enviado
+      correoFuga(r); marcarCorreoEnviado(r); yaEnvie = true;                           // una navegación mailto a la vez
+    }
+    guardarLS("gpfo_correo_auto", resto);
+  }
+  // Etiqueta de control del correo en la lista «Hechos»
+  function badgeCorreo(r) {
+    if (esCorreoEnviado(r)) return `<span class="badge" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado</span>`;
+    if (r.local || r.editPendiente || r.fotoPendiente) return `<span class="badge" style="background:#FFF1C7;color:#6B4A00">✉ Correo por enviar</span>`;
+    return `<button class="regCorreo badge" data-id="${escA(r.id)}" style="background:#FBE0DD;color:#8E2019;border:0;cursor:pointer">✉ Reenviar correo</button>`;
   }
 
   function renderNuevo() {
@@ -2138,13 +2181,6 @@
     });
   }
 
-  // Botón «Enviar correo» de una fuga No Reparada en la lista Hechos
-  function botonCorreoReg(r) {
-    if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El correo se podrá enviar apenas suban las fotos (ahora están por subir).</div>`;
-    const hi = state.correoAuto === r.id;
-    const equipo = r.tipoFuga === "Conexión" ? "Comercial" : r.tipoFuga === "Red" ? "EOMR" : "";
-    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019${hi ? ";outline:3px solid #F2A900;outline-offset:2px" : ""}">✉️ Enviar correo${equipo ? " (" + equipo + ")" : ""}</button>`;
-  }
   function renderLista() {
     const c = document.getElementById("tabContent");
     c.innerHTML = `
@@ -2189,8 +2225,7 @@
         <div class="text-sm mt-1 flex items-center gap-2" style="color:var(--ink)">
           <span class="badge" style="background:${r.situacion === "Reparada" ? "#DDF3E7;color:#12613B" : "#FBE0DD;color:#8E2019"}">${escA(r.situacion)}</span>
           <span style="color:var(--ink-soft)">Detección ${escA(dmy(r.fechaDeteccion))} · Verificación ${escA(dmy(r.fechaVerificacion))}</span>
-        </div>
-        ${r.situacion === "No Reparada" ? botonCorreoReg(r) : ""}` : `
+        </div>` : `
         <div class="text-sm mt-2" style="color:var(--ink)">Presión: <b>${escA(r.presion)} mca</b> · ${escA(dmy(r.fecha))} ${escA(r.hora)}</div>`}
         ${fotosDe(r).length ? `<div class="flex gap-2 mt-2 overflow-x-auto">${fotosDe(r).map((f, i) => `
           <button class="regFoto shrink-0" data-id="${escA(r.id)}" data-i="${i}" aria-label="Ver foto ${i + 1}"
@@ -2198,9 +2233,12 @@
             <img src="${f.mini}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover"
               onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'📷',style:'font-size:22px'}))">
           </button>`).join("")}</div>` : ""}
-        <div class="text-xs mt-1 flex items-center justify-between" style="color:var(--ink-soft)">
+        <div class="text-xs mt-1 flex items-center justify-between gap-2" style="color:var(--ink-soft)">
           <span>Operario: ${escA(r.operario)} · ${r.nFotos || 0} foto(s)${r.ediciones && Object.keys(r.ediciones).length ? " · <b>editado</b>" : ""}</span>
-          ${state.syncMode === "cloud" ? (r.local || r.editPendiente ? `<span class="badge" style="background:#FFF1C7;color:#6B4A00">Por subir</span>` : `<span class="badge" style="background:#DDF3E7;color:#12613B">Subido</span>`) : ""}
+          <span class="flex items-center gap-1 shrink-0">
+            ${formDe(r) === "GPFO0405" && r.situacion === "No Reparada" ? badgeCorreo(r) : ""}
+            ${state.syncMode === "cloud" ? (r.local || r.editPendiente ? `<span class="badge" style="background:#FFF1C7;color:#6B4A00">Por subir</span>` : `<span class="badge" style="background:#DDF3E7;color:#12613B">Subido</span>`) : ""}
+          </span>
         </div>
       </div>
     `).join("");
@@ -2209,7 +2247,7 @@
     });
     document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
-      state.correoAuto = null; correoFuga(r);
+      correoFuga(r); marcarCorreoEnviado(r); render();
     });
     document.querySelectorAll(".regEditar").forEach(b => b.onclick = async () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
@@ -6887,7 +6925,7 @@
         @media(max-width:620px){.co-row{grid-template-columns:1fr 40px;grid-template-areas:'n d' 'c c';gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px}
           .coD[data-k=n]{grid-area:n}.coDel{grid-area:d}.coD[data-k=c]{grid-area:c}}
       </style>
-      <div class="text-sm mb-3" style="color:var(--ink-soft)">Al marcar una fuga como <b>No Reparada</b> en el GPFO0405 y guardar, la app abre Outlook con este correo listo. El destinatario sale solo según el <b>centro de servicio</b> y el <b>tipo de fuga</b> (Red → EOMR, Conexión → Comercial). Las fotos van como enlaces de Drive.</div>
+      <div class="text-sm mb-3" style="color:var(--ink-soft)">Al marcar una fuga como <b>No Reparada</b> en el GPFO0405 y guardar, la app <b>envía el correo automáticamente</b> apenas suban las fotos (abre tu Outlook con todo listo) y marca el registro como <b>✉ Correo enviado</b> en «Hechos». El destinatario sale solo según el <b>centro de servicio</b> y el <b>tipo de fuga</b> (Red → EOMR, Conexión → Comercial). Las fotos van como enlaces de Drive.</div>
       <div class="card p-3 mb-3" style="background:#F6F9FC">
         <label class="text-sm font-semibold block mb-1">Asunto</label>
         <input id="coAsunto" class="input mb-2" value="${escA(e.asunto)}" autocomplete="off">
