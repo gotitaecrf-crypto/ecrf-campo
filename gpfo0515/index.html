@@ -1125,13 +1125,13 @@ window.SEED={
 
     // ---- Firmas
     const bw = (W - 8) / 2;
-    [{ x: L, titulo: 'VERIFICADO POR: (PERSONAL DE SEDAPAL)', f: firmas.sedapal }, { x: L + bw + 8, titulo: 'VALIDADO POR: (COORDINADOR CONTRATISTA)', f: firmas.contratista }].forEach(b => {
+    [{ x: L, titulo: 'VERIFICADO POR: (PERSONAL DE SEDAPAL)', f: firmas.sedapal }, { x: L + bw + 8, titulo: 'VALIDADO POR: (COORDINADOR CONTRATISTA)', f: firmas.contratista, n: (set && set.coordinador) || '' }].forEach(b => {
       doc.setDrawColor(90); doc.setLineWidth(0.3); doc.rect(b.x, sigTop, bw, sigH);
       doc.setFillColor(...NAVY); doc.rect(b.x, sigTop, bw, 7, 'F');
       doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
       doc.text(b.titulo, b.x + bw / 2, sigTop + 4.9, { align: 'center' });
       doc.setTextColor(0); doc.setFontSize(9); doc.text('NOMBRE:', b.x + 3, sigTop + 12.6);
-      doc.setFont('helvetica', 'normal'); doc.text((b.f && b.f.nombre) || '', b.x + 20, sigTop + 12.6);
+      doc.setFont('helvetica', 'normal'); doc.text((b.f && b.f.nombre) || b.n || '', b.x + 20, sigTop + 12.6);
       doc.setDrawColor(190); doc.setLineWidth(0.2); doc.line(b.x + 19, sigTop + 13.7, b.x + bw - 3, sigTop + 13.7);
       doc.setDrawColor(90); doc.line(b.x, sigTop + 15.5, b.x + bw, sigTop + 15.5); doc.line(b.x, sigTop + sigH - 7, b.x + bw, sigTop + sigH - 7);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text('FIRMA', b.x + bw / 2, sigTop + sigH - 2.4, { align: 'center' });
@@ -1283,7 +1283,7 @@ window.SEED={
   function renderTabs() {
     const tabs = [];
     if (canRecord()) tabs.push(['registro', '📝 Registro']);
-    tabs.push(['reporte', '📄 Reporte y firmas']);
+    tabs.push(['reporte', '📄 Reporte']);
     tabs.push(['repo', '📁 Repositorio de PDF']);
     if (isAdmin()) tabs.push(['admin', '⚙ Administrador']);
     $('#tabs').innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('');
@@ -1467,7 +1467,7 @@ window.SEED={
     return parts.flat().filter(r => r.fecha >= lunes && r.fecha <= sab).sort((x, y) => x.fecha < y.fecha ? -1 : 1);
   }
   async function packFor(u, lunes) {
-    const [regs, firmas] = await Promise.all([regsWeek(u.id, lunes), S.db.listFirmas(u.id, lunes)]);
+    const regs = await regsWeek(u.id, lunes), firmas = [];
     const last = regs.length ? regs[regs.length - 1] : null;
     return { unit: { ...u, tecnico: (last && last.tecnico) || u.tecnico }, rows: rowsFor(u, regs), registros: regs, firmas: { sedapal: firmas.find(f => f.rol === 'sedapal'), contratista: firmas.find(f => f.rol === 'contratista') } };
   }
@@ -1484,10 +1484,8 @@ window.SEED={
         <div class="info" style="margin-top:10px"><span><b>Unidad:</b> # ${u.numero}</span><span><b>Placa:</b> ${esc(u.placa)}</span><span><b>Téc. responsable:</b> ${esc(pk.unit.tecnico)}</span></div>
         <div class="scroll" style="margin-top:10px">${tableHTML(pk)}</div>
         <div class="rowbtn" style="margin-top:12px"><button class="btn" id="pdf1">⬇ Descargar PDF de la Unidad ${u.numero}</button><button class="btn alt" id="pdfAll">⬇ PDF de las ${S.units.length} unidades</button></div>
-        <p class="small muted">El PDF trae el formulario de la semana y, al final, el anexo de fotos separado por día (LUNES, MARTES…), solo de los días registrados.</p>
-      </div>
-      <div class="panel"><h2>Firmas de la semana</h2><div class="sigs">${sigHTML('sedapal', pk)}${sigHTML('contratista', pk)}</div></div>`;
-    initSigs();
+        <p class="small muted">Las firmas se hacen a mano al imprimir. El PDF trae el formulario de la semana y, al final, el anexo de fotos separado por día (LUNES, MARTES…), solo de los días registrados.</p>
+      </div>`;
     const v = $('#view');
     v.onclick = onRepClick; v.onchange = onRepChange; v.oninput = null;
   }
