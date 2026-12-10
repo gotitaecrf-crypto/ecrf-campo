@@ -783,6 +783,7 @@
         try { localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); } catch (e) {}
         if (apiListo() && enLinea()) obtenerSesion(ficha, clave).catch(() => {});   // sesión firmada para el reporte diario
       }
+      try { sessionStorage.setItem("ecrf_clave", clave); } catch (e) {}   // para re-entrar a GPFO0515 en silencio durante la sesión (se borra al cerrar o salir)
       if (enLinea()) gpfoLogin(ficha, clave).catch(() => {});   // entra también a GPFO0515 sin pedir nada más (si no está en su lista, simplemente no entra)
       saludar(found.name);
       loadRegistros().then(render);
@@ -1604,7 +1605,7 @@
     `;
     document.getElementById("btnInicio").onclick = volverAlMenu;
     document.getElementById("btnSalir").onclick = () => {
-      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); state.form = null;
+      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); sessionStorage.removeItem("ecrf_clave"); state.form = null;
       state.operario = null; state.pinBuffer = "";
       render();
     };
@@ -2680,7 +2681,7 @@
     if (bAdm) bAdm.onclick = () => abrirModulo("ADMIN");
     document.querySelectorAll("#app .form-card[data-form]:not(:disabled)").forEach(b => b.onclick = () => abrirModulo(b.dataset.form));
     document.getElementById("btnSalir").onclick = () => {
-      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); alertaLabPedida = false;
+      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); sessionStorage.removeItem("ecrf_clave"); alertaLabPedida = false;
       state.operario = null; state.form = null; state.rd = false; state.pinBuffer = ""; render();
     };
     pintarEstadoSync();
@@ -2724,8 +2725,9 @@
     // Verificación de vehículos: checklist de pre-uso (DGMFO0029), firmas, fotos, PDF y correo (al inicio solo administradores)
     VERIF_VEHICULOS: { tipo: "vista", soloAdmin: true, ico: () => ICO_VEH, abrir: () => abrirModulo("VERIF_VEHICULOS"), estilo: "background:#EAF1F8;border-color:#A9C3E0",
            defecto: { titulo: "Verificación de vehículos", descripcion: "DGMFO0029 · checklist de pre-uso, PDF y correo" } },
-    // GPFO0515 Control de operatividad de equipos de la contratista: va dentro de esta app (marco aislado); sus datos van a su propia carpeta de Drive
-    GPFO0515: { tipo: "vista", soloAdmin: true, ico: () => ICO_LAT.GPFO0515, abrir: () => abrirModulo("GPFO0515"), estilo: "background:#E1F3FB;border-color:#7CCBEA",
+    // GPFO0515 Control de operatividad de equipos de la contratista: va dentro de esta app (marco aislado); sus datos van a su propia carpeta de Drive.
+    // Visible para todos como un formulario más (sin soloAdmin): entra con la misma sesión de la app, sin pedir login.
+    GPFO0515: { tipo: "vista", ico: () => ICO_LAT.GPFO0515, abrir: () => abrirModulo("GPFO0515"), estilo: "background:#E1F3FB;border-color:#7CCBEA",
            defecto: { titulo: "GPFO0515 Control de equipos", descripcion: "Operatividad de equipos de la contratista · fotos y PDF semanal" } },
     BUSCADOR_REG: { tipo: "vista", soloAdmin: true, ico: () => ICO_BUSCAR, abrir: () => abrirModulo("BUSCADOR_REG"), estilo: "background:#EEF0FD;border-color:#B7BEF2",
            defecto: { titulo: "Buscador de registros ECRF", descripcion: "Consulta de registros guardados (solo lectura)" } }
@@ -4608,7 +4610,7 @@
     el.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => { abrirMenuLat(false); b.dataset.nav ? abrirModulo(b.dataset.nav) : abrirModulo(""); });
     el.querySelector("#latCerrar").onclick = () => abrirMenuLat(false);
     el.querySelector("#latSalir").onclick = () => { abrirMenuLat(false);
-      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); alertaLabPedida = false;
+      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); sessionStorage.removeItem("ecrf_clave"); alertaLabPedida = false;
       salirVistaGis(false); state.operario = null; state.form = null; state.rd = false; state.admin = false; state.vista = null; state.pinBuffer = ""; render();
     };
   }
@@ -5036,14 +5038,15 @@
     const msg = t => { box.innerHTML = `<div class="px-4 py-6 text-center" style="color:var(--ink-soft)">${escA(t)}</div>`; };
     if (!enLinea()) { msg("Necesitas internet para usar este formulario."); return; }
     const fichaApp = localStorage.getItem("ecrf_ficha") || "";
+    // Entra con la misma sesión de la app: NO se pide login. Si falta el token, se re-ingresa en silencio con la clave de esta sesión.
     if (!localStorage.getItem("gpfo0515_token") || (fichaApp && localStorage.getItem("gpfo0515_ficha") !== fichaApp)) {
       localStorage.removeItem("gpfo0515_token");
-      for (;;) {
-        const f = await pedirClave("Confirma tu contraseña", "Confirmamos tu identidad una sola vez en este equipo.", "Continuar");
-        if (!f) { salirVistaGis(); return; }
-        if (state.vista !== "GPFO0515") return;
-        try { msg("Ingresando…"); await gpfoLogin(f.ficha || fichaApp, f.clave); break; }
-        catch (e) { toast((e && e.message) || "No se pudo ingresar", true); }
+      const cl = (() => { try { return sessionStorage.getItem("ecrf_clave") || ""; } catch (e) { return ""; } })();
+      if (cl && fichaApp) { try { msg("Abriendo…"); await gpfoLogin(fichaApp, cl); } catch (e) {} }
+      if (state.vista !== "GPFO0515") return;
+      if (!localStorage.getItem("gpfo0515_token")) {
+        msg("Para activar este formulario en este equipo, cierra y vuelve a entrar a la app (con internet). No te pedirá nada más.");
+        return;
       }
     }
     if (state.vista !== "GPFO0515") return;
@@ -5806,7 +5809,7 @@
       </div>`;
     document.getElementById("gpsContinuar").onclick = pedirGps;
     document.getElementById("gpsSalir").onclick = () => {
-      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form");
+      localStorage.removeItem("gpfo_operario"); localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); sessionStorage.removeItem("ecrf_form"); sessionStorage.removeItem("ecrf_clave");
       state.operario = null; state.form = null; state.rd = false; state.admin = false; state.vista = null; state.pinBuffer = ""; state.gpsEstado = ""; render();
     };
   }
