@@ -754,6 +754,8 @@ window.SEED={
     },
     dow: (s) => D.parse(s).getDay(),
     today: () => D.ymd(new Date()),
+    addDays: (s, n) => { const d = D.parse(s); d.setDate(d.getDate() + n); return D.ymd(d); },
+    mesRango: (a, b) => { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y1 === y2 && m1 === m2) ? `${MESES[m1 - 1]} ${y1}` : (y1 === y2 ? `${MESES[m1 - 1]} - ${MESES[m2 - 1]} ${y1}` : `${MESES[m1 - 1]} ${y1} - ${MESES[m2 - 1]} ${y2}`); },
     esc: (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   };
   window.D = D;
@@ -1029,8 +1031,8 @@ window.SEED={
 
   /* Hoja 1: formulario GPFO0515 (diseño mejorado, mismos campos y estructura) */
   function tablePage(doc, pack, o) {
-    const { unit, rows, registros, firmas } = pack, set = o.settings, mes = o.mes;
-    const nD = D.daysInMonth(mes), yr = mes.slice(0, 4), mm = mes.slice(5);
+    const { unit, rows, registros, firmas } = pack, set = o.settings;
+    const lunes = o.lunes, sabado = D.weekRange(lunes).sabado, spaced = (f) => D.dmy(f).split('/').join(' / ');
     const L = 10, W = PW - 20, R = L + W;
     doc.setTextColor(0); doc.setDrawColor(40); doc.setLineWidth(0.3);
 
@@ -1059,9 +1061,9 @@ window.SEED={
       doc.setFontSize(10.5); doc.setTextColor(0); doc.text(String(val), x, y + 5);
       doc.setDrawColor(130); doc.setLineWidth(0.2); doc.line(x, y + 6.6, x + w, y + 6.6);
     };
-    field('MES', D.mesLabel(mes), L + 4, iy + 5, 42);
-    field('SEMANA DEL', `${D.pad(1)} / ${mm} / ${yr}`, L + 52, iy + 5, 34);
-    field('AL', `${D.pad(nD)} / ${mm} / ${yr}`, L + 92, iy + 5, 34);
+    field('MES', D.mesRango(lunes.slice(0, 7), sabado.slice(0, 7)), L + 4, iy + 5, 42);
+    field('SEMANA DEL', spaced(lunes), L + 52, iy + 5, 34);
+    field('AL', spaced(sabado), L + 92, iy + 5, 34);
     field('UNIDAD', `# ${unit.numero}`, L + 4, iy + 15, 42);
     field('PLACA', unit.placa, L + 52, iy + 15, 34);
     field('TÉCNICO RESPONSABLE', unit.tecnico, L + 92, iy + 15, 76);
@@ -1073,35 +1075,34 @@ window.SEED={
     doc.setTextColor(0); doc.setFontSize(9.5);
     drawCheck(doc, lx + 5, iy + 13.5, 5); doc.text('Conforme', lx + 11, iy + 14.8);
     drawX(doc, lx + 5, iy + 20, 5); doc.text('No conforme', lx + 11, iy + 21.3);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(100);
-    doc.text('Bajo cada marca: día(s) del mes\nen que se verificó.', lx + 44, iy + 15, { lineHeightFactor: 1.3 });
     doc.setTextColor(0);
 
     // ---- Tabla Lunes–Sábado
     const wN = 54, wS = 32, wD = 22, wO = W - wN - wS - 6 * wD;
     const tx = [L, L + wN, L + wN + wS]; for (let i = 0; i < 6; i++) tx.push(tx[tx.length - 1] + wD); tx.push(R);
-    const ty = iy + ih + 5, th = 8, n = Math.max(rows.length, 1);
+    const ty = iy + ih + 5, th = 11, n = Math.max(rows.length, 1);
     const sigH = 46, sigTop = PH - 8 - sigH;
     const rh = Math.min(10, (sigTop - 6 - ty - th) / n);
     doc.setFillColor(...NAVY); doc.rect(L, ty, W, th, 'F');
     doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
-    ['EQUIPOS Y HERRAMIENTAS', 'SERIE', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'OBSERVACIONES']
-      .forEach((t, i) => doc.text(t, (tx[i] + tx[i + 1]) / 2, ty + th / 2 + 1.1, { align: 'center' }));
+    ['EQUIPOS Y HERRAMIENTAS', 'SERIE', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'OBSERVACIONES'].forEach((t, i) => {
+      const cxh = (tx[i] + tx[i + 1]) / 2;
+      if (i >= 2 && i <= 7) {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text(t, cxh, ty + 4.6, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.text(D.dmy(D.addDays(lunes, i - 2)), cxh, ty + 8.4, { align: 'center' });
+      } else { doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text(t, cxh, ty + th / 2 + 1.1, { align: 'center' }); }
+    });
     doc.setTextColor(0);
     rows.forEach((row, i) => {
       const y0 = ty + th + rh * i, yc = y0 + rh / 2;
       if (i % 2) { doc.setFillColor(245, 249, 253); doc.rect(L, y0, W, rh, 'F'); }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(row.nombre, tx[0] + 2, yc + 1.2, { maxWidth: wN - 3 });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(String(row.serie), (tx[1] + tx[2]) / 2, yc + 1.2, { align: 'center' });
-      const mk = weekdayInfo(registros, row.equipo_id);
-      for (let dw = 1; dw <= 6; dw++) {
-        const m = mk[dw]; if (!m) continue;
-        const cxm = (tx[1 + dw] + tx[2 + dw]) / 2, cym = yc - (rh > 8 ? 0.9 : 0);
-        m.estado === 'C' ? drawCheck(doc, cxm, cym, 4.6) : drawX(doc, cxm, cym, 4.6);
-        if (rh > 8) {
-          doc.setFont('helvetica', 'normal'); doc.setFontSize(5.5); doc.setTextColor(95);
-          doc.text(m.dias.join(' · '), cxm, y0 + rh - 1.1, { align: 'center', maxWidth: wD - 1 }); doc.setTextColor(0);
-        }
+      for (let dw = 0; dw < 6; dw++) {
+        const f = D.addDays(lunes, dw), rec = registros.find(r => r.equipo_id === row.equipo_id && r.fecha === f);
+        if (!rec) continue;
+        const cxm = (tx[2 + dw] + tx[3 + dw]) / 2, cym = yc;
+        rec.estado === 'C' ? drawCheck(doc, cxm, cym, 5) : drawX(doc, cxm, cym, 5);
       }
       const ob = obsText(registros, row.equipo_id);
       if (ob) {
@@ -1119,7 +1120,7 @@ window.SEED={
     // Resumen
     const dias = new Set(registros.map(r => r.fecha)).size, con = registros.filter(r => r.estado === 'C').length, nc = registros.filter(r => r.estado === 'N').length;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(90);
-    doc.text(`Días con inspección: ${dias}   ·   Verificaciones conformes: ${con}   ·   No conformes: ${nc}   ·   Las fotos con fecha, hora y ubicación están en el Anexo.`, L, ty + th + rh * n + 4.5);
+    doc.text(`Días con inspección: ${dias} de 6   ·   Verificaciones conformes: ${con}   ·   No conformes: ${nc}   ·   Las fotos con fecha, hora y ubicación están en el Anexo.`, L, ty + th + rh * n + 4.5);
     doc.setTextColor(0);
 
     // ---- Firmas
@@ -1156,7 +1157,7 @@ window.SEED={
     const pageHead = () => {
       doc.addPage();
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...BLUE);
-      doc.text(`ANEXO — EVIDENCIAS FOTOGRÁFICAS   |   UNIDAD ${unitLabel(unit)}   |   PLACA ${unit.placa}   |   ${D.mesLabel(o.mes)}`, M, M + 4);
+      doc.text(`ANEXO — EVIDENCIAS FOTOGRÁFICAS   |   UNIDAD ${unitLabel(unit)}   |   PLACA ${unit.placa}   |   SEMANA DEL ${D.dmy(o.lunes)} AL ${D.dmy(D.weekRange(o.lunes).sabado)}`, M, M + 4);
       doc.setDrawColor(...BLUE); doc.setLineWidth(0.5); doc.line(M, M + 6, PW - M, M + 6);
       doc.setTextColor(0);
       return M + 10;
@@ -1231,11 +1232,11 @@ window.SEED={
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const esc = D.esc;
-  const ROLES = { sedapal: 'Personal SEDAPAL', contratista: 'Técnico contratista', admin: 'Administrador' };
+  const ROLES = { sedapal: 'Personal SEDAPAL', contratista: 'Coordinador contratista', admin: 'Administrador' };
   const S = {
     db: null, user: null, units: [], equipos: [], settings: {},
     tab: 'registro', unitId: null, mes: D.today().slice(0, 7), fecha: D.today(),
-    registros: [], drafts: {}, repUnit: null, repMes: D.today().slice(0, 7), repRegs: [], repFirmas: [], pads: {}
+    registros: [], drafts: {}, repUnit: null, repWeek: D.weekRange(D.today()).lunes, pads: {}
   };
 
   /* ---------- helpers UI ---------- */
@@ -1301,7 +1302,7 @@ window.SEED={
     $('#view').innerHTML = `<div class="panel login"><h2>Ingresar</h2>
       ${demo ? `<label class="f">Tu nombre</label><input id="ln" placeholder="Nombres y apellidos">
         <label class="f" style="margin-top:8px">Perfil (solo en modo demo)</label>
-        <select id="lr"><option value="sedapal">Personal SEDAPAL</option><option value="contratista">Técnico contratista</option><option value="admin">Administrador</option></select>`
+        <select id="lr"><option value="sedapal">Personal SEDAPAL</option><option value="contratista">Coordinador contratista</option><option value="admin">Administrador</option></select>`
         : `<label class="f">Usuario (tu ficha)</label><input id="le" inputmode="numeric" autocomplete="username" placeholder="Ej: 24741"><label class="f" style="margin-top:8px">Contraseña (tu DNI)</label><input id="lp" type="password" autocomplete="current-password">`}
       <p class="err" id="lerr"></p><button class="btn" id="lgo" style="width:100%">Entrar</button></div>`;
     $('#lgo').onclick = async () => {
@@ -1342,7 +1343,7 @@ window.SEED={
         </div>
         <div class="info" style="margin-top:10px"><span><b>Unidad:</b> # ${u.numero}</span><span><b>Placa:</b> ${esc(u.placa)}</span><span><b>Téc. responsable:</b> ${esc(u.tecnico)}</span></div>
         <div class="cal" id="cal"></div>
-        <p class="small muted">Verde = día completo · Amarillo = día parcial · Puedes registrar los días que puedas, en cualquier orden dentro del mes; todos se juntan en el mismo reporte mensual.</p>
+        <p class="small muted">Verde = día completo · Amarillo = día parcial · Puedes registrar los días que puedas, en cualquier orden dentro del mes; cada semana (lunes a sábado) tiene su propio reporte.</p>
       </div>
       <div id="eqs"></div>`;
     renderCal();
@@ -1460,62 +1461,80 @@ window.SEED={
     regs.forEach(r => { if (!have.has(r.equipo_id)) { have.add(r.equipo_id); rows.push({ equipo_id: r.equipo_id, nombre: r.equipo_nombre, serie: r.serie }); } });
     return rows;
   }
-  async function packFor(u, mes) {
-    const [regs, firmas] = await Promise.all([S.db.listRegistros(u.id, mes), S.db.listFirmas(u.id, mes)]);
+  async function regsWeek(uid, lunes) {
+    const sab = D.weekRange(lunes).sabado, meses = [...new Set([lunes.slice(0, 7), sab.slice(0, 7)])];
+    const parts = await Promise.all(meses.map(m => S.db.listRegistros(uid, m)));
+    return parts.flat().filter(r => r.fecha >= lunes && r.fecha <= sab).sort((x, y) => x.fecha < y.fecha ? -1 : 1);
+  }
+  async function packFor(u, lunes) {
+    const [regs, firmas] = await Promise.all([regsWeek(u.id, lunes), S.db.listFirmas(u.id, lunes)]);
     const last = regs.length ? regs[regs.length - 1] : null;
     return { unit: { ...u, tecnico: (last && last.tecnico) || u.tecnico }, rows: rowsFor(u, regs), registros: regs, firmas: { sedapal: firmas.find(f => f.rol === 'sedapal'), contratista: firmas.find(f => f.rol === 'contratista') } };
   }
   async function viewReporte() {
-    const u = unit(S.repUnit);
-    await guard(async () => { S.pack = await packFor(u, S.repMes); });
+    const u = unit(S.repUnit), sab = D.weekRange(S.repWeek).sabado;
+    await guard(async () => { S.pack = await packFor(u, S.repWeek); });
     const pk = S.pack;
     $('#view').innerHTML = `
-      <div class="panel"><h2>Reporte mensual</h2>
+      <div class="panel"><h2>Reporte semanal</h2>
         <label class="f">UNIDAD</label><div class="pills" id="rpills">${S.units.map(x => `<button class="pill ${x.id === S.repUnit ? 'on' : ''}" data-u="${x.id}">N° ${x.numero}</button>`).join('')}</div>
-        <div class="grid g3" style="margin-top:10px"><div><label class="f">MES</label><input type="month" id="rmes" value="${S.repMes}"></div></div>
+        <label class="f" style="margin-top:10px">SEMANA</label>
+        <div class="rowbtn" style="align-items:center;margin-top:0"><button class="btn alt sm" data-wk="-1">◀</button><input type="date" id="rweek" value="${S.repWeek}" style="max-width:170px"><button class="btn alt sm" data-wk="1">▶</button></div>
+        <p style="margin:8px 0 0"><b>Semana del ${D.dmy(S.repWeek)} al ${D.dmy(sab)}</b> <span class="small muted">(lunes a sábado; elige cualquier día y se ajusta sola)</span></p>
         <div class="info" style="margin-top:10px"><span><b>Unidad:</b> # ${u.numero}</span><span><b>Placa:</b> ${esc(u.placa)}</span><span><b>Téc. responsable:</b> ${esc(pk.unit.tecnico)}</span></div>
         <div class="scroll" style="margin-top:10px">${tableHTML(pk)}</div>
         <div class="rowbtn" style="margin-top:12px"><button class="btn" id="pdf1">⬇ Descargar PDF de la Unidad ${u.numero}</button><button class="btn alt" id="pdfAll">⬇ PDF de las ${S.units.length} unidades</button></div>
-        <p class="small muted">El PDF trae el cuadro horizontal del mes completo (todos los días) y, al final de cada unidad, el anexo de fotos separado por día (LUNES, MARTES…), solo de los días registrados.</p>
+        <p class="small muted">El PDF trae el formulario de la semana y, al final, el anexo de fotos separado por día (LUNES, MARTES…), solo de los días registrados.</p>
       </div>
-      <div class="panel"><h2>Firmas del mes</h2><div class="sigs">${sigHTML('sedapal', pk)}${sigHTML('contratista', pk)}</div></div>`;
+      <div class="panel"><h2>Firmas de la semana</h2><div class="sigs">${sigHTML('sedapal', pk)}${sigHTML('contratista', pk)}</div></div>`;
     initSigs();
     const v = $('#view');
     v.onclick = onRepClick; v.onchange = onRepChange; v.oninput = null;
   }
   function tableHTML(pk) {
     const dn = ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
-    return `<table class="t"><thead><tr><th>EQUIPOS Y HERRAMIENTAS</th><th>SERIE</th>${dn.map(x => `<th>${x}</th>`).join('')}<th>OBSERVACIONES</th></tr></thead><tbody>` +
-      pk.rows.map(r => { const mk = PDFReport.weekdayMarks(pk.registros, r.equipo_id); return `<tr><td class="l"><b>${esc(r.nombre)}</b></td><td>${esc(r.serie)}</td>${[1, 2, 3, 4, 5, 6].map(d => `<td>${mk[d] ? (mk[d] === 'C' ? '<span class="ck">✓</span>' : '<span class="xx">✗</span>') : ''}</td>`).join('')}<td class="l small">${esc(PDFReport.obsText(pk.registros, r.equipo_id))}</td></tr>`; }).join('') + '</tbody></table>';
+    return `<table class="t"><thead><tr><th>EQUIPOS Y HERRAMIENTAS</th><th>SERIE</th>${dn.map((x, i) => `<th>${x}<br><span class="small">${D.dm(D.addDays(S.repWeek, i))}</span></th>`).join('')}<th>OBSERVACIONES</th></tr></thead><tbody>` +
+      pk.rows.map(r => `<tr><td class="l"><b>${esc(r.nombre)}</b></td><td>${esc(r.serie)}</td>${[0, 1, 2, 3, 4, 5].map(d => { const g = pk.registros.find(x => x.equipo_id === r.equipo_id && x.fecha === D.addDays(S.repWeek, d)); return `<td>${g ? (g.estado === 'C' ? '<span class="ck">✓</span>' : '<span class="xx">✗</span>') : ''}</td>`; }).join('')}<td class="l small">${esc(PDFReport.obsText(pk.registros, r.equipo_id))}</td></tr>`).join('') + '</tbody></table>';
   }
   function sigHTML(rol, pk) {
-    const f = pk.firmas[rol], titulo = rol === 'sedapal' ? 'VERIFICADO POR (Personal de SEDAPAL)' : 'VALIDADO POR (Técnico responsable de la unidad)';
+    const f = pk.firmas[rol], titulo = rol === 'sedapal' ? 'VERIFICADO POR (Personal de SEDAPAL)' : 'VALIDADO POR (Coordinador contratista)';
     if (f) return `<div class="sig panel"><h3>${titulo}</h3><p><b>${esc(f.nombre)}</b></p><img class="fi" src="${f.firma}" alt="firma"><p class="small muted">Firmado el ${new Date(f.firmado_at).toLocaleString('es-PE')}</p>${canSign(rol) ? `<button class="btn alt sm" data-unsign="${rol}">Anular y volver a firmar</button>` : ''}</div>`;
-    if (!canSign(rol)) return `<div class="sig panel"><h3>${titulo}</h3><p class="muted">Pendiente de firma${rol === 'contratista' ? ' del técnico: ' + esc(pk.unit.tecnico) : ''}.</p></div>`;
-    const pre = rol === 'contratista' ? (pk.unit.tecnico || '') : S.user.nombre;
-    return `<div class="sig panel"><h3>${titulo}</h3><label class="f">NOMBRE</label><input id="sn-${rol}" value="${esc(pre)}"><label class="f" style="margin-top:8px">FIRMA (dibuja con el dedo o el mouse)</label><canvas id="sc-${rol}"></canvas><p class="err" id="se-${rol}"></p><div class="rowbtn"><button class="btn alt sm" data-clear="${rol}">Limpiar</button><button class="btn green" data-sign="${rol}">Firmar</button></div></div>`;
+    if (!canSign(rol)) return `<div class="sig panel"><h3>${titulo}</h3><p class="muted">Pendiente de firma.</p></div>`;
+    const pre = rol === 'contratista' ? (S.settings.coordinador || '') : S.user.nombre;
+    return `<div class="sig panel"><h3>${titulo}</h3><label class="f">NOMBRE</label><input id="sn-${rol}" value="${esc(pre)}"><label class="f" style="margin-top:8px">FIRMA (dibuja con el dedo o el mouse)</label><canvas id="sc-${rol}"></canvas><p class="err" id="se-${rol}"></p><div class="rowbtn"><button class="btn alt sm" data-clear="${rol}">Limpiar</button><button class="btn green" data-sign="${rol}">Firmar</button></div><button class="btn alt sm" data-signall="${rol}" style="margin-top:8px;width:100%">Firmar las ${S.units.length} unidades de esta semana</button></div>`;
   }
   function initSigs() {
     S.pads = {};
     ['sedapal', 'contratista'].forEach(r => { const c = $(`#sc-${r}`); if (c) S.pads[r] = Tools.SignaturePad(c); });
   }
   async function onRepChange(e) {
-    if (e.target.id === 'rmes' && e.target.value) { S.repMes = e.target.value; viewReporte(); }
+    if (e.target.id === 'rweek' && e.target.value) { S.repWeek = D.weekRange(e.target.value).lunes; viewReporte(); }
   }
   async function onRepClick(e) {
     const t = e.target;
     const up = t.closest('#rpills [data-u]'); if (up) { S.repUnit = up.dataset.u; return viewReporte(); }
+    const wk = t.closest('[data-wk]'); if (wk) { S.repWeek = D.addDays(S.repWeek, 7 * Number(wk.dataset.wk)); return viewReporte(); }
     const cl = t.closest('[data-clear]'); if (cl) return S.pads[cl.dataset.clear].clear();
     const sg = t.closest('[data-sign]');
     if (sg) {
       const rol = sg.dataset.sign, pad = S.pads[rol], nombre = $(`#sn-${rol}`).value.trim(), err = $(`#se-${rol}`);
       if (!nombre) { err.textContent = 'Escribe el nombre.'; return; }
       if (pad.isEmpty()) { err.textContent = 'Dibuja tu firma.'; return; }
-      await guard(async () => { await S.db.saveFirma({ unit_id: S.repUnit, mes: S.repMes, rol, nombre, firma: pad.toDataURL() }); toast('Firma registrada ✓'); await viewReporte(); }, 'Guardando firma…');
+      await guard(async () => { await S.db.saveFirma({ unit_id: S.repUnit, mes: S.repWeek, rol, nombre, firma: pad.toDataURL() }); toast('Firma registrada ✓'); await viewReporte(); }, 'Guardando firma…');
+      return;
+    }
+    const sa = t.closest('[data-signall]');
+    if (sa) {
+      const rol = sa.dataset.signall, pad = S.pads[rol], nombre = $(`#sn-${rol}`).value.trim(), err = $(`#se-${rol}`);
+      if (!nombre) { err.textContent = 'Escribe el nombre.'; return; }
+      if (pad.isEmpty()) { err.textContent = 'Dibuja tu firma.'; return; }
+      if (!confirm(`¿Firmar las ${S.units.length} unidades de la semana del ${D.dmy(S.repWeek)}? Se reemplaza la firma que ya exista en ese perfil.`)) return;
+      const img = pad.toDataURL();
+      await guard(async () => { for (const u of S.units) await S.db.saveFirma({ unit_id: u.id, mes: S.repWeek, rol, nombre, firma: img }); toast('Firmadas las ' + S.units.length + ' unidades ✓'); await viewReporte(); }, 'Firmando todas las unidades…');
       return;
     }
     const un = t.closest('[data-unsign]');
-    if (un && confirm('¿Anular esta firma?')) { await guard(async () => { await S.db.deleteFirma({ unit_id: S.repUnit, mes: S.repMes, rol: un.dataset.unsign }); await viewReporte(); }); return; }
+    if (un && confirm('¿Anular esta firma?')) { await guard(async () => { await S.db.deleteFirma({ unit_id: S.repUnit, mes: S.repWeek, rol: un.dataset.unsign }); await viewReporte(); }); return; }
     if (t.closest('#pdf1')) return makePdf([unit(S.repUnit)]);
     if (t.closest('#pdfAll')) return makePdf(S.units);
   }
@@ -1523,7 +1542,7 @@ window.SEED={
   async function makePdf(units) {
     await guard(async () => {
       busy(true, 'Reuniendo registros…');
-      const packs = []; for (const u of units) packs.push(await packFor(u, S.repMes));
+      const packs = []; for (const u of units) packs.push(await packFor(u, S.repWeek));
       const paths = [...new Set(packs.flatMap(p => p.registros.map(r => r.foto_path).filter(Boolean)))];
       const photos = new Map(); let done = 0;
       const queue = paths.slice();
@@ -1536,13 +1555,13 @@ window.SEED={
       }));
       busy(true, 'Armando PDF…');
       let logo = window.LOGO_DATAURL || null; if (!logo) { try { logo = await toDataURL(await (await fetch('img/logo-sedapal.png')).blob()); } catch (e) { /* sin logo */ } }
-      const doc = await PDFReport.buildReport(packs, { mes: S.repMes, settings: S.settings, photos, logo });
-      const name = units.length === 1 ? `GPFO0515_Unidad-${units[0].numero}_${S.repMes}.pdf` : `GPFO0515_Todas-las-unidades_${S.repMes}.pdf`;
+      const doc = await PDFReport.buildReport(packs, { lunes: S.repWeek, settings: S.settings, photos, logo });
+      const name = units.length === 1 ? `GPFO0515_Unidad-${units[0].numero}_Semana-${S.repWeek}.pdf` : `GPFO0515_Todas-las-unidades_Semana-${S.repWeek}.pdf`;
 doc.save(name);
       try {
         busy(true, 'Guardando en el repositorio…');
         const stamp = new Date(); const ts = `${stamp.getFullYear()}${D.pad(stamp.getMonth() + 1)}${D.pad(stamp.getDate())}-${D.pad(stamp.getHours())}${D.pad(stamp.getMinutes())}`;
-        await S.db.saveReporte({ mes: S.repMes, unit_id: units.length === 1 ? units[0].id : null, nombre: name.replace('.pdf', `_${ts}.pdf`), por: S.user.nombre }, doc.output('blob'));
+        await S.db.saveReporte({ mes: S.repWeek, unit_id: units.length === 1 ? units[0].id : null, nombre: name.replace('.pdf', `_${ts}.pdf`), por: S.user.nombre }, doc.output('blob'));
         toast('PDF generado y guardado en el repositorio ✓');
       } catch (e) { console.error(e); toast('PDF descargado, pero no se guardó en el repositorio: ' + e.message, true); }
     });
@@ -1556,7 +1575,7 @@ doc.save(name);
     const byMes = {}; list.forEach(r => (byMes[r.mes] = byMes[r.mes] || []).push(r));
     const meses = Object.keys(byMes).sort().reverse();
     $('#view').innerHTML = `<div class="panel"><h2>Repositorio de PDF</h2><p class="small muted">Cada vez que descargas un reporte mensual, también se guarda aquí. Todos los usuarios pueden verlos y descargarlos.</p></div>` +
-      (meses.length ? meses.map(m => `<div class="panel"><h3>${D.mesLabel(m)}</h3><div class="scroll"><table class="t"><thead><tr><th>Archivo</th><th>Unidad</th><th>Generado por</th><th>Fecha</th><th></th></tr></thead><tbody>${byMes[m].map(r => { const u = r.unit_id ? unit(r.unit_id) : null; return `<tr data-rep="${r.id}"><td class="l small">${esc(r.nombre)}</td><td>${u ? '# ' + u.numero : 'Todas'}</td><td class="small">${esc(r.creado_por_nombre)}</td><td class="small">${new Date(r.creado_at).toLocaleString('es-PE')}</td><td style="white-space:nowrap"><button class="btn sm" data-dl>⬇ Abrir</button>${isAdmin() ? ' <button class="btn sm alt" data-delrep style="color:#c62828;border-color:#c62828">Eliminar</button>' : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') : '<div class="panel muted">Aún no hay PDF guardados. Genera uno en “Reporte y firmas”.</div>');
+      (meses.length ? meses.map(m => `<div class="panel"><h3>${m.length === 10 ? 'Semana del ' + D.dmy(m) + ' al ' + D.dmy(D.weekRange(m).sabado) : D.mesLabel(m)}</h3><div class="scroll"><table class="t"><thead><tr><th>Archivo</th><th>Unidad</th><th>Generado por</th><th>Fecha</th><th></th></tr></thead><tbody>${byMes[m].map(r => { const u = r.unit_id ? unit(r.unit_id) : null; return `<tr data-rep="${r.id}"><td class="l small">${esc(r.nombre)}</td><td>${u ? '# ' + u.numero : 'Todas'}</td><td class="small">${esc(r.creado_por_nombre)}</td><td class="small">${new Date(r.creado_at).toLocaleString('es-PE')}</td><td style="white-space:nowrap"><button class="btn sm" data-dl>⬇ Abrir</button>${isAdmin() ? ' <button class="btn sm alt" data-delrep style="color:#c62828;border-color:#c62828">Eliminar</button>' : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') : '<div class="panel muted">Aún no hay PDF guardados. Genera uno en “Reporte y firmas”.</div>');
     const v = $('#view'); v.onchange = null; v.oninput = null;
     v.onclick = async (e) => {
       const tr = e.target.closest('tr[data-rep]'); if (!tr) return; const r = list.find(x => x.id === tr.dataset.rep);
@@ -1586,7 +1605,7 @@ doc.save(name);
         <div class="rowbtn"><button class="btn green" id="addeq">+ Agregar</button></div>
       </div>
       <div class="panel"><h2>Datos del formulario</h2><div class="grid g2">
-        ${[['codigo', 'Código'], ['revision', 'Revisión'], ['aprobado', 'Aprobado'], ['fecha_form', 'Fecha del formulario']].map(([k, l]) => `<div><label class="f">${l}</label><input data-set="${k}" value="${esc(S.settings[k] || '')}"></div>`).join('')}
+        ${[['coordinador', 'Coordinador contratista (valida)'], ['codigo', 'Código'], ['revision', 'Revisión'], ['aprobado', 'Aprobado'], ['fecha_form', 'Fecha del formulario']].map(([k, l]) => `<div><label class="f">${l}</label><input data-set="${k}" value="${esc(S.settings[k] || '')}"></div>`).join('')}
       </div><div class="rowbtn"><button class="btn" id="saveset">Guardar datos</button></div></div>
       ${S.db.mode === 'drive' ? `<div class="panel"><h2>Usuarios</h2><p class="small muted">Para agregar o quitar personas, edita la lista USUARIOS en el script de Google (ver guía).</p><div class="scroll"><table class="t adm"><thead><tr><th>Nombre</th><th>Ficha</th><th>Perfil</th></tr></thead><tbody>
         ${profiles.map(p => `<tr><td class="l">${esc(p.nombre)}</td><td>${esc(p.ficha || '')}</td><td>${ROLES[p.rol] || esc(p.rol)}${p.unidad ? ' · Unidad ' + esc(p.unidad) : ''}</td></tr>`).join('')}
