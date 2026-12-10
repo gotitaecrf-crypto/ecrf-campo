@@ -2685,6 +2685,9 @@
     // Verificación de vehículos: checklist de pre-uso (DGMFO0029), firmas, fotos, PDF y correo (al inicio solo administradores)
     VERIF_VEHICULOS: { tipo: "vista", soloAdmin: true, ico: () => ICO_VEH, abrir: () => abrirModulo("VERIF_VEHICULOS"), estilo: "background:#EAF1F8;border-color:#A9C3E0",
            defecto: { titulo: "Verificación de vehículos", descripcion: "DGMFO0029 · checklist de pre-uso, PDF y correo" } },
+    // Enlace a otro aplicativo (GPFO0515): se abre aparte, con su propio ingreso (ficha y DNI) y su propio Drive; no usa datos de esta app
+    GPFO0515: { tipo: "accion", soloAdmin: true, ico: () => ICO_LAT.GPFO0515, abrir: () => abrirGpfo0515(), estilo: "background:#E1F3FB;border-color:#7CCBEA",
+           defecto: { titulo: "GPFO0515 Control de equipos", descripcion: "Operatividad de equipos de la contratista (se abre aparte)" } },
     BUSCADOR_REG: { tipo: "vista", soloAdmin: true, ico: () => ICO_BUSCAR, abrir: () => abrirModulo("BUSCADOR_REG"), estilo: "background:#EEF0FD;border-color:#B7BEF2",
            defecto: { titulo: "Buscador de registros ECRF", descripcion: "Consulta de registros guardados (solo lectura)" } }
   };
@@ -4422,6 +4425,7 @@
   const ICO_VEH = ICS(`<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>`);
   const ICO_BUSCAR = ICS(`<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>`);
   const ICO_LAT = {
+    GPFO0515: ICS(`<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/>`),
     GPFO0381: ICS(`<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>`),
     GPFO0405: ICS(`<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>`),
     GPFO0416: ICS(`<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/>`),
@@ -4437,7 +4441,7 @@
     { id: "GIS", nombre: "GIS & Logística", color: "#E6F6EF" },
     { id: "GESTION", nombre: "Gestión & Reportes", color: "#FFF4DB" }
   ];
-  const GRUPO_DE = { REPORTE_DIARIO: "OPER", GPFO0381: "FORM", GPFO0405: "FORM", GPFO0416: "FORM", SUPERVISION: "FORM", PDF: "FORM",
+  const GRUPO_DE = { REPORTE_DIARIO: "OPER", GPFO0381: "FORM", GPFO0405: "FORM", GPFO0416: "FORM", SUPERVISION: "FORM", PDF: "FORM", GPFO0515: "FORM",
                      PLANO_GIS: "GIS", PLANIFICADOR_RUTAS: "GIS", LABORATORIO_ECRF: "GIS", SGIO: "GESTION", CENTRO_CONTROL: "GESTION", CUADRILLAS: "GESTION", BUSCADOR_REG: "GESTION" };
   // Grupos del menú en el orden que eligió el administrador (Panel → Orden del menú lateral)
   function gruposNav(orden) {
@@ -4504,7 +4508,9 @@
   }
 
   // Abre cualquier módulo desde la barra lateral o el menú de inicio
+  function abrirGpfo0515() { window.open("https://gotitaecrf-crypto.github.io/ecrf-campo/gpfo0515/", "_blank", "noopener"); }
   function abrirModulo(id) {
+    if (id === "GPFO0515") { abrirGpfo0515(); return; }
     if (id === "PDF") { abrirPanelPdf(); return; }               // es una ventana encima de la pantalla actual
     cerrarMapaRuta(); cerrarPanelPdf();
     if (state.rd) detenerVideo();
