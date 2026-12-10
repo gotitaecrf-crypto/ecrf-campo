@@ -782,6 +782,7 @@
         try { localStorage.removeItem("ecrf_sesion"); localStorage.removeItem("gpfo0515_token"); } catch (e) {}
         if (apiListo() && enLinea()) obtenerSesion(ficha, clave).catch(() => {});   // sesión firmada para el reporte diario
       }
+      if (enLinea()) gpfoLogin(ficha, clave).catch(() => {});   // entra también a GPFO0515 sin pedir nada más (si no está en su lista, simplemente no entra)
       saludar(found.name);
       loadRegistros().then(render);
     } else {
