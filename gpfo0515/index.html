@@ -1125,7 +1125,7 @@ window.SEED={
 
     // ---- Firmas
     const bw = (W - 8) / 2;
-    [{ x: L, titulo: 'VERIFICADO POR: (PERSONAL DE SEDAPAL)', f: firmas.sedapal }, { x: L + bw + 8, titulo: 'VALIDADO POR: (COORDINADOR CONTRATISTA)', f: firmas.contratista, n: (set && set.coordinador) || '' }].forEach(b => {
+    [{ x: L, titulo: 'VERIFICADO POR: (PERSONAL DE SEDAPAL)', f: firmas.sedapal, n: pack.verifica || '' }, { x: L + bw + 8, titulo: 'VALIDADO POR: (COORDINADOR CONTRATISTA)', f: firmas.contratista, n: (set && set.coordinador) || '' }].forEach(b => {
       doc.setDrawColor(90); doc.setLineWidth(0.3); doc.rect(b.x, sigTop, bw, sigH);
       doc.setFillColor(...NAVY); doc.rect(b.x, sigTop, bw, 7, 'F');
       doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
@@ -1469,7 +1469,7 @@ window.SEED={
   async function packFor(u, lunes) {
     const regs = await regsWeek(u.id, lunes), firmas = [];
     const last = regs.length ? regs[regs.length - 1] : null;
-    return { unit: { ...u, tecnico: (last && last.tecnico) || u.tecnico }, rows: rowsFor(u, regs), registros: regs, firmas: { sedapal: firmas.find(f => f.rol === 'sedapal'), contratista: firmas.find(f => f.rol === 'contratista') } };
+    return { verifica: (last && last.registrado_nombre) || '', unit: { ...u, tecnico: (last && last.tecnico) || u.tecnico }, rows: rowsFor(u, regs), registros: regs, firmas: { sedapal: firmas.find(f => f.rol === 'sedapal'), contratista: firmas.find(f => f.rol === 'contratista') } };
   }
   async function viewReporte() {
     const u = unit(S.repUnit), sab = D.weekRange(S.repWeek).sabado;
