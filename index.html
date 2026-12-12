@@ -5992,9 +5992,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function g5rerenderCard(id) { const eq = ((G5master && G5master.equipos) || []).find(e => e.id === id), el = g5view().querySelector(`.eq[data-eq="${id}"]`); if (el && eq) el.outerHTML = g5cardHTML(eq); }
   function g5onRegClick(e) {
     const t = e.target;
-    const up = t.closest('[data-u]'); if (up && up.closest('#upills')) { G5.unitId = up.dataset.u; G5.drafts = {}; return g5viewReg(); }
+    const up = t.closest('[data-u]'); if (up && up.closest('#upills')) { G5.unitId = up.dataset.u; return g5viewReg(); }
     const mb = t.closest('[data-mes]'); if (mb) return g5shiftMonth(+mb.dataset.mes);
-    const dd = t.closest('#cal button[data-d]'); if (dd) { G5.fecha = dd.dataset.d; G5.drafts = {}; return g5viewReg(); }
+    const dd = t.closest('#cal button[data-d]'); if (dd) { G5.fecha = dd.dataset.d; return g5viewReg(); }
     if (t.id === 'genpdfreg') return g5genEnviarPDF(t);
     const card = t.closest('.eq'); if (!card) return;
     const id = card.dataset.eq, eq = ((G5master && G5master.equipos) || []).find(x => x.id === id), d = G5.drafts[g5keyOf(id)];
@@ -6007,7 +6007,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const [ty, tm] = DD.today().slice(0, 7).split('-').map(Number); if ((y * 12 + m) > (ty * 12 + tm)) return;
     G5.mes = y + '-' + DD.pad(m); let f = (G5.mes === DD.today().slice(0, 7)) ? DD.today() : G5.mes + '-01';
     while (DD.dow(f) === 0) f = DD.addDays(f, 1); if (f > g5monthMax()) f = g5monthMax();
-    G5.fecha = f; G5.drafts = {}; g5viewReg();
+    G5.fecha = f; g5viewReg();
   }
   function g5onRegInput(e) { if (e.target.classList.contains('obs')) { const card = e.target.closest('.eq'); G5.drafts[g5keyOf(card.dataset.eq)].obs = e.target.value; } }
   async function g5onRegChange(e) {
