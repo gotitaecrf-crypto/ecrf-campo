@@ -888,7 +888,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (r.estado === 'C') { doc.setTextColor(20, 120, 50); doc.text('CONFORME', x, y + imgH + 8); }
         else { doc.setTextColor(200, 30, 30); doc.text('NO CONFORME', x, y + imgH + 8); }
         doc.setTextColor(90); doc.setFont('helvetica', 'normal');
-        if (r.foto_at) { const t = new Date(r.foto_at); doc.text(`Foto: ${D.pad(t.getHours())}:${D.pad(t.getMinutes())}`, x + 28, y + imgH + 8); }
         if ((r.observacion || '').trim()) doc.text(r.observacion.trim().slice(0, 90), x, y + imgH + 11.5, { maxWidth: cw });
         doc.setTextColor(0);
       }
@@ -5791,9 +5790,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
 
   /* ---- Master (unidades/equipos/cabecera) y usuario, con caché offline ---- */
+  // Cabecera del PDF: si la hoja convirtió la fecha en "Mon Sep 16 2024 ..." o la revisión en 0, se deja como '2024-09-16' y '00'
+  function g5normMaster(m) {
+    const s = m && m.settings; if (!s) return m;
+    if (s.fecha_form && !/^\d{4}-\d{2}-\d{2}$/.test(String(s.fecha_form))) { const d = new Date(s.fecha_form); if (!isNaN(d)) s.fecha_form = DD.ymd(d); }
+    if (s.revision != null && /^\d$/.test(String(s.revision))) s.revision = '0' + s.revision;
+    return m;
+  }
   async function g5loadMaster() {
-    if (enLinea()) { try { G5master = await g5api('master'); await G5DB.kput(G5master, 'master'); return G5master; } catch (e) {} }
-    G5master = await G5DB.kget('master');
+    if (enLinea()) { try { G5master = g5normMaster(await g5api('master')); await G5DB.kput(G5master, 'master'); return G5master; } catch (e) {} }
+    G5master = g5normMaster(await G5DB.kget('master'));
     if (!G5master) throw { code: 'sin_datos' };
     return G5master;
   }
@@ -5842,26 +5848,62 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   async function g5pendCount() { try { return (await G5DB.pall()).length; } catch (e) { return 0; } }
 
-  /* ---- Marca de agua: fecha + hora reales, SIN ubicación ---- */
-  function g5watermark(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file); const img = new Image();
-      img.onload = () => {
-        const MAXW = 1600, s = Math.min(1, MAXW / img.width);
-        const w = Math.round(img.width * s), h = Math.round(img.height * s);
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        const x = cv.getContext('2d'); x.drawImage(img, 0, 0, w, h);
-        const now = new Date(), pad = k => String(k).padStart(2, '0');
-        const stamp = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear() + '  ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
-        const fs = Math.max(16, Math.round(Math.min(w, h) * 0.045)), mx = Math.round(w * 0.025), mb = Math.round(h * 0.03);
-        x.font = '600 ' + fs + 'px system-ui,Arial,sans-serif'; x.textAlign = 'right'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
-        x.lineWidth = Math.max(2, fs * 0.12); x.strokeStyle = 'rgba(0,0,0,.55)'; x.strokeText(stamp, w - mx, h - mb);
-        x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = fs * 0.25; x.fillStyle = '#fff'; x.fillText(stamp, w - mx, h - mb);
-        URL.revokeObjectURL(url);
-        cv.toBlob(b => resolve({ blob: b, at: now.getTime() }), 'image/jpeg', 0.85);
-      };
-      img.onerror = reject; img.src = url;
+  /* ---- Ubicación (GPS) para la marca de agua. Se "calienta" al abrir el Registro para que la foto salga rápido;
+         si no hay señal, la foto igual se toma y dice "Ubicación no disponible" (no traba al operario). ---- */
+  let g5gps = null, g5gpsPend = null;
+  function g5pedirGps(timeout) {
+    if (!navigator.geolocation) return Promise.resolve(null);
+    if (g5gpsPend) return g5gpsPend;
+    g5gpsPend = new Promise(res => {
+      navigator.geolocation.getCurrentPosition(
+        p => { g5gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; res(g5gps); },
+        () => res(null),
+        { enableHighAccuracy: true, timeout: timeout || 15000, maximumAge: 0 });
     });
+    g5gpsPend.then(() => { g5gpsPend = null; });
+    return g5gpsPend;
+  }
+  async function g5ubicacion() {
+    if (g5gps && Date.now() - g5gps.t < 120000) return g5gps;      // posición de hace menos de 2 minutos
+    return await g5pedirGps(15000);
+  }
+  async function g5loadBitmap(file) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* sigue */ } }
+    return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file); img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = () => rej(new Error('No se pudo leer la imagen')); img.src = url; });
+  }
+  /* ---- Foto con marca de agua — idéntica a la app original del GPFO0515:
+         1) fecha y hora de la toma (dorado)  2) Lat / Lon (±m)  3) Unidad · equipo · serie
+         4) SEDAPAL · ECRF · GPFO0515 — Inspección del <día elegido en el calendario> ---- */
+  async function g5stampPhoto(file, info) {
+    const loc = await g5ubicacion();
+    const now = new Date(), pad = DD.pad;
+    const bmp = await g5loadBitmap(file);
+    const w0 = bmp.width, h0 = bmp.height, MAX = 1280;
+    const k = Math.min(1, MAX / Math.max(w0, h0));
+    const w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0, w, h);
+    const fecha = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+    const hora = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    const lines = [
+      `${fecha}   ${hora}`,
+      loc ? `Lat ${loc.lat.toFixed(6)}   Lon ${loc.lng.toFixed(6)}   (±${Math.round(loc.acc)} m)` : 'Ubicación no disponible',
+      `${info.unidad}  ·  ${info.equipo}  ·  Serie: ${info.serie}`,
+      `SEDAPAL · ECRF · GPFO0515  —  Inspección del ${info.fechaRegistro}`
+    ];
+    const fs = Math.max(14, Math.round(Math.min(w, h) / 27));
+    g.font = `600 ${fs}px Arial, Helvetica, sans-serif`;
+    const lh = Math.round(fs * 1.35), padY = Math.round(fs * 0.6), bandH = lines.length * lh + padY * 2;
+    g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(0, h - bandH, w, bandH);
+    g.textBaseline = 'top';
+    lines.forEach((t, i) => {
+      g.fillStyle = i === 0 ? '#ffd54a' : '#ffffff';
+      g.fillText(t, Math.round(fs * 0.6), h - bandH + padY + i * lh, w - fs);
+    });
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.78));
+    if (bmp.close) bmp.close();
+    return { blob, at: now.getTime(), gps: !!loc };
   }
 
   /* ---- PDF (buildReport portado, idéntico al original) ---- */
@@ -5957,13 +5999,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       </div>`;
     g5renderCal();
     if (dom) g5view().querySelector('#eqs').innerHTML = '<div class="panel err">El formulario GPFO0515 solo contempla de lunes a sábado. Elige otro día.</div>';
-    else g5view().querySelector('#eqs').innerHTML = `<h3>${DD.DIAS[DD.dow(G5.fecha)]} ${DD.dmy(G5.fecha)}</h3>` + g5eq(G5.unitId).map(g5cardHTML).join('');
+    else { g5view().querySelector('#eqs').innerHTML = `<h3>${DD.DIAS[DD.dow(G5.fecha)]} ${DD.dmy(G5.fecha)}</h3>` + g5eq(G5.unitId).map(g5cardHTML).join(''); g5autoFotos(); if (!g5gps || Date.now() - g5gps.t > 60000) g5pedirGps(20000); }
     v.onclick = g5onRegClick; v.onchange = g5onRegChange; v.oninput = g5onRegInput;
   }
   function g5draftFor(eq) {
     const rec = (G5._regs || []).find(r => r.equipo_id === eq.id && r.fecha === G5.fecha);
     const k = g5keyOf(eq.id);
-    if (!G5.drafts[k]) G5.drafts[k] = rec ? { estado: rec.estado, obs: rec.observacion || '', preview: rec.foto || null, hasPhoto: !!(rec.foto || rec.foto_path), blob: null, foto_at: rec.foto_at || null, saved: true } : { estado: null, obs: '', preview: null, hasPhoto: false, blob: null, foto_at: null, saved: false };
+    if (!G5.drafts[k]) G5.drafts[k] = rec ? { estado: rec.estado, obs: rec.observacion || '', preview: rec.foto || null, hasPhoto: !!(rec.foto || rec.foto_path), fotoPath: rec.foto_path || null, blob: null, foto_at: rec.foto_at || null, saved: true } : { estado: null, obs: '', preview: null, hasPhoto: false, fotoPath: null, blob: null, foto_at: null, saved: false };
+    if (rec && rec.foto_path && !G5.drafts[k].fotoPath) G5.drafts[k].fotoPath = rec.foto_path;
     G5.drafts[k].saved = !!rec; return G5.drafts[k];
   }
   function g5renderCal() {
@@ -5976,7 +6019,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const d = g5draftFor(eq), st = d.estado;
     const badge = d.saved ? `<span class="badge ${st}">${st === 'C' ? '✓ Guardado: Conforme' : '✗ Guardado: No conforme'}</span>` : '<span class="badge">Sin registrar</span>';
     const hasImg = d.preview || d.hasPhoto;
-    const pv = d.preview ? `<img alt="foto" class="pimg" src="${d.preview}">` : (d.hasPhoto ? '<div class="none">Foto subida ✓</div>' : '<div class="none">Sin foto<br>(obligatoria para marcar ✓)</div>');
+    const pv = d.preview
+      ? `<img alt="foto" class="pimg g5foto" data-ver="${eq.id}" src="${d.preview}" title="Toca para ver / eliminar">`
+      : (d.hasPhoto ? `<button type="button" class="none g5foto" data-ver="${eq.id}">📷 Ver foto<br><small>(toca para cargarla)</small></button>` : '<div class="none">Sin foto<br>(obligatoria para marcar ✓)</div>');
     return `<div class="eq ${st || ''}" data-eq="${eq.id}">
       <div class="ch"><div><b>${g5esc(eq.nombre)}</b><div class="serie">Serie: ${g5esc(eq.serie)}</div></div>${badge}</div>
       <div class="st"><button class="C ${st === 'C' ? 'on' : ''}" data-st="C">✓ Conforme</button><button class="N ${st === 'N' ? 'on' : ''}" data-st="N">✗ No conforme</button></div>
@@ -5990,12 +6035,52 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     </div>`;
   }
   function g5rerenderCard(id) { const eq = ((G5master && G5master.equipos) || []).find(e => e.id === id), el = g5view().querySelector(`.eq[data-eq="${id}"]`); if (el && eq) el.outerHTML = g5cardHTML(eq); }
+  // Trae la miniatura de una foto guardada (desde el servidor) y la cachea en el borrador
+  async function g5fetchFotoPreview(eq) {
+    const d = G5.drafts[g5keyOf(eq.id)]; if (!d || !d.fotoPath || d.preview || !enLinea()) return d && d.preview;
+    try { const b64 = await g5api('photo', { path: d.fotoPath }); d.preview = 'data:image/jpeg;base64,' + b64; return d.preview; } catch (e) { return null; }
+  }
+  // Carga automática de miniaturas de los equipos del día (fotos ya guardadas)
+  async function g5autoFotos() {
+    if (!enLinea()) return;
+    for (const eq of g5eq(G5.unitId)) {
+      const d = G5.drafts[g5keyOf(eq.id)];
+      if (d && d.hasPhoto && !d.preview && d.fotoPath) {
+        const url = await g5fetchFotoPreview(eq);
+        if (url && g5view()) { const el = g5view().querySelector(`.eq[data-eq="${eq.id}"] .pv`); if (el) el.innerHTML = `<img alt="foto" class="pimg g5foto" data-ver="${eq.id}" src="${url}" title="Toca para ver / eliminar">`; }
+      }
+    }
+  }
+  // Visor grande: ver la foto, eliminarla y tomar otra
+  async function g5verFoto(id) {
+    const eq = ((G5master && G5master.equipos) || []).find(e => e.id === id); const d = G5.drafts[g5keyOf(id)]; if (!eq || !d) return;
+    let url = d.preview;
+    if (!url && d.fotoPath) { toast('Cargando foto…'); url = await g5fetchFotoPreview(eq); if (url) g5rerenderCard(id); }
+    if (!url) { toast('No se pudo cargar la foto', true); return; }
+    const ov = document.createElement('div');
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px');
+    ov.innerHTML = `<img src="${url}" alt="foto" style="max-width:96vw;max-height:72vh;border-radius:10px;box-shadow:0 6px 30px rgba(0,0,0,.5)">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+        <button data-lb="del" style="padding:12px 18px;border-radius:10px;border:2px solid #ff6b6b;background:#fff;color:#c62828;font-weight:700;font-size:15px">🗑 Eliminar y tomar otra</button>
+        <button data-lb="close" style="padding:12px 18px;border-radius:10px;border:0;background:#1766b0;color:#fff;font-weight:700;font-size:15px">Cerrar</button>
+      </div>
+      <div style="color:#fff;font-size:13px;opacity:.85">${g5esc(eq.nombre)} · ${DD.dmy(G5.fecha)}</div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if (e.target === ov || e.target.closest('[data-lb="close"]')) { ov.remove(); return; } if (e.target.closest('[data-lb="del"]')) { ov.remove(); g5fotoDel(id); } };
+  }
+  function g5fotoDel(id) {
+    const d = G5.drafts[g5keyOf(id)]; if (!d) return;
+    d.preview = null; d.blob = null; d.hasPhoto = false; d.fotoPath = null;
+    g5rerenderCard(id);
+    toast('Foto eliminada. Toma otra y pulsa Guardar.');
+  }
   function g5onRegClick(e) {
     const t = e.target;
     const up = t.closest('[data-u]'); if (up && up.closest('#upills')) { G5.unitId = up.dataset.u; return g5viewReg(); }
     const mb = t.closest('[data-mes]'); if (mb) return g5shiftMonth(+mb.dataset.mes);
     const dd = t.closest('#cal button[data-d]'); if (dd) { G5.fecha = dd.dataset.d; return g5viewReg(); }
     if (t.id === 'genpdfreg') return g5genEnviarPDF(t);
+    const vf = t.closest('[data-ver]'); if (vf) return g5verFoto(vf.dataset.ver);
     const card = t.closest('.eq'); if (!card) return;
     const id = card.dataset.eq, eq = ((G5master && G5master.equipos) || []).find(x => x.id === id), d = G5.drafts[g5keyOf(id)];
     const sb = t.closest('[data-st]'); if (sb) { d.estado = sb.dataset.st; d.obs = card.querySelector('.obs').value; return g5rerenderCard(id); }
@@ -6014,7 +6099,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const t = e.target; if (!t.classList.contains('file')) return;
     const card = t.closest('.eq'), id = card.dataset.eq, d = G5.drafts[g5keyOf(id)]; const file = t.files && t.files[0]; if (!file) return;
     d.obs = card.querySelector('.obs').value;
-    try { const wm = await g5watermark(file); d.blob = wm.blob; d.foto_at = wm.at; d.preview = await g5blobToDataUrl(wm.blob); d.hasPhoto = true; g5rerenderCard(id); toast('Foto lista (fecha y hora, sin ubicación)'); }
+    const u = g5unit(G5.unitId), eq = ((G5master && G5master.equipos) || []).find(x => x.id === id) || {};
+    toast('Procesando foto…');
+    try {
+      const wm = await g5stampPhoto(file, { unidad: `Unidad #${u.numero} · ${u.placa}`, equipo: eq.nombre || '', serie: eq.serie || '', fechaRegistro: DD.dmy(G5.fecha) });
+      d.blob = wm.blob; d.foto_at = wm.at; d.preview = await g5blobToDataUrl(wm.blob); d.hasPhoto = true; d.fotoPath = null;
+      g5rerenderCard(id);
+      toast(wm.gps ? 'Foto lista ✓' : 'Foto lista (sin señal GPS: dirá "Ubicación no disponible")');
+    }
     catch (err) { toast('No se pudo procesar la foto', true); }
   }
   async function g5saveCard(eq, card) {
@@ -6023,7 +6115,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (d.estado === 'C' && !(d.preview || d.hasPhoto)) { err.textContent = 'Para Conforme es obligatoria la foto.'; return; }
     if (d.estado === 'N' && !d.obs.trim()) { err.textContent = 'Para No conforme es obligatoria la observación.'; return; }
     const btn = card.querySelector('.save'); btn.disabled = true; btn.textContent = 'Guardando…';
-    const reg = { unit_id: G5.unitId, fecha: G5.fecha, equipo_id: eq.id, estado: d.estado, observacion: d.obs, equipo_nombre: eq.nombre, serie: eq.serie, foto_at: d.foto_at || Date.now() };
+    const reg = { unit_id: G5.unitId, unidad_numero: g5unit(G5.unitId).numero, fecha: G5.fecha, equipo_id: eq.id, estado: d.estado, observacion: d.obs, equipo_nombre: eq.nombre, serie: eq.serie, foto_at: d.foto_at || Date.now() };
     try {
       const r = await g5saveReg(reg, d.blob);
       d.saved = true;
@@ -6054,7 +6146,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const { doc, n } = await g5genDoc(G5.unitId, lunes);
       if (!n) { box.innerHTML = '<p class="err">No hay registros en esta semana.</p>'; btn.disabled = false; btn.textContent = old; return; }
       const b64 = doc.output('datauristring').split(',')[1];
-      const meta = { unit_id: G5.unitId, mes: lunes.slice(0, 7), nombre: `GPFO0515_U${g5unit(G5.unitId).numero}_sem_${lunes}` };
+      const meta = { unit_id: G5.unitId, unidad_numero: g5unit(G5.unitId).numero, lunes, mes: lunes.slice(0, 7), nombre: `GPFO0515_U${g5unit(G5.unitId).numero}_sem_${lunes}` };
       const res = await g5api('saveReporte', { meta, pdf: b64, enviar: true });
       const dest = (res && res.correo) ? res.correo : 'tu correo';
       box.innerHTML = '<p class="small" style="color:var(--ok)">✓ PDF generado y enviado a <b>' + g5esc(dest) + '</b>. También quedó en el Repositorio para descargarlo.</p>';
