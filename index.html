@@ -5990,14 +5990,18 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <p class="small muted">Verde = día completo · Amarillo = día parcial · La foto lleva la fecha y hora de cuando la tomas (sin ubicación).</p>
       </div>
       <div id="eqs"></div>
-      <div class="panel">
+      ${dom ? '' : `<div class="panel" id="diaPanel">
+        <div class="rowbtn"><button class="btn green" id="guardardia" style="flex:1;font-size:17px;padding:14px">💾 Guardar</button></div>
+        <div id="diabox" class="small muted" style="margin-top:8px"></div>
+      </div>
+      <div class="panel" id="pdfPanel" hidden>
         <h3>PDF de la semana</h3>
         <p class="small muted">Semana del ${DD.dmy(wr.lunes)} al ${DD.dmy(wr.sabado)} · Unidad N° ${u.numero}. Al generar, el PDF se envía a tu correo y queda en Repositorio.</p>
-        <div class="rowbtn"><button class="btn green" id="genpdfreg" ${wkCount ? '' : 'disabled'}>📄 Generar PDF y enviar a mi correo</button></div>
-        ${wkCount ? '' : '<p class="small muted">Registra al menos un equipo de esta semana para habilitar el PDF.</p>'}
+        <div class="rowbtn"><button class="btn green" id="genpdfreg">📄 Generar PDF y enviar a mi correo</button></div>
         <div id="pdfbox2" style="margin-top:10px"></div>
-      </div>`;
+      </div>`}`;
     g5renderCal();
+    g5estadoDia();
     if (dom) g5view().querySelector('#eqs').innerHTML = '<div class="panel err">El formulario GPFO0515 solo contempla de lunes a sábado. Elige otro día.</div>';
     else { g5view().querySelector('#eqs').innerHTML = `<h3>${DD.DIAS[DD.dow(G5.fecha)]} ${DD.dmy(G5.fecha)}</h3>` + g5eq(G5.unitId).map(g5cardHTML).join(''); g5autoFotos(); if (!g5gps || Date.now() - g5gps.t > 60000) g5pedirGps(20000); }
     v.onclick = g5onRegClick; v.onchange = g5onRegChange; v.oninput = g5onRegInput;
@@ -6034,7 +6038,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <label class="f">Observaciones ${st === 'N' ? '(obligatorio si es No conforme)' : ''}</label>
       <textarea class="obs" placeholder="Opcional">${g5esc(d.obs)}</textarea>
       <div class="err"></div>
-      <div class="rowbtn"><button class="btn green save" ${d.procesando ? 'disabled' : ''}>${d.procesando ? 'Procesando foto…' : 'Guardar'}</button>${d.saved ? '<button class="btn alt del" style="color:#c62828;border-color:#c62828">Borrar registro</button>' : ''}</div>
+      ${d.saved ? '<div class="rowbtn"><button class="btn alt del" style="color:#c62828;border-color:#c62828;font-size:12.5px;padding:6px 10px">🗑 Borrar registro</button></div>' : ''}
     </div>`;
   }
   function g5rerenderCard(id) { const eq = ((G5master && G5master.equipos) || []).find(e => e.id === id), el = g5view().querySelector(`.eq[data-eq="${id}"]`); if (el && eq) el.outerHTML = g5cardHTML(eq); }
@@ -6080,7 +6084,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function g5fotoDel(id) {
     const d = G5.drafts[g5keyOf(id)]; if (!d) return;
     d.preview = null; d.blob = null; d.hasPhoto = false; d.fotoPath = null; d.dirty = true;
-    g5rerenderCard(id);
+    g5rerenderCard(id); g5estadoDia();
     toast('Foto eliminada. Toma otra y pulsa Guardar.');
   }
   function g5onRegClick(e) {
@@ -6089,11 +6093,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const mb = t.closest('[data-mes]'); if (mb) return g5shiftMonth(+mb.dataset.mes);
     const dd = t.closest('#cal button[data-d]'); if (dd) { G5.fecha = dd.dataset.d; return g5viewReg(); }
     if (t.id === 'genpdfreg') return g5genEnviarPDF(t);
+    if (t.id === 'guardardia') return g5guardarDia(t);
     const vf = t.closest('[data-ver]'); if (vf) return g5verFoto(vf.dataset.ver);
     const card = t.closest('.eq'); if (!card) return;
     const id = card.dataset.eq, eq = ((G5master && G5master.equipos) || []).find(x => x.id === id), d = G5.drafts[g5keyOf(id)];
-    const sb = t.closest('[data-st]'); if (sb) { if (d.estado !== sb.dataset.st) d.dirty = true; d.estado = sb.dataset.st; d.obs = card.querySelector('.obs').value; return g5rerenderCard(id); }
-    if (t.closest('.save')) return g5saveCard(eq, card);
+    const sb = t.closest('[data-st]'); if (sb) { if (d.estado !== sb.dataset.st) d.dirty = true; d.estado = sb.dataset.st; d.obs = card.querySelector('.obs').value; g5rerenderCard(id); return g5estadoDia(); }
     if (t.closest('.del')) return g5delCard(eq);
   }
   function g5shiftMonth(k) {
@@ -6107,7 +6111,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (!e.target.classList.contains('obs')) return;
     const card = e.target.closest('.eq'), d = G5.drafts[g5keyOf(card.dataset.eq)];
     d.obs = e.target.value;
-    if (!d.dirty) { d.dirty = true; if (d.saved && !d.procesando) { const bd = card.querySelector('.badge'); if (bd) { bd.className = 'badge'; bd.setAttribute('style', 'background:#fff4e0;color:#b25e00'); bd.textContent = '⚠ Cambios sin guardar'; } } }
+    if (!d.dirty) { d.dirty = true; if (d.saved && !d.procesando) { const bd = card.querySelector('.badge'); if (bd) { bd.className = 'badge'; bd.setAttribute('style', 'background:#fff4e0;color:#b25e00'); bd.textContent = '⚠ Cambios sin guardar'; } } g5estadoDia(); }
   }
   async function g5onRegChange(e) {
     const t = e.target; if (!t.classList.contains('file')) return;
@@ -6115,7 +6119,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     d.obs = card.querySelector('.obs').value;
     const u = g5unit(G5.unitId), eq = ((G5master && G5master.equipos) || []).find(x => x.id === id) || {}, fechaSel = G5.fecha;
     // Mientras se procesa (GPS + marca de agua) la tarjeta dice "Procesando foto…" y no deja guardar
-    d.procesando = true; g5rerenderCard(id);
+    d.procesando = true; g5rerenderCard(id); g5estadoDia();
     toast('Procesando foto…');
     const prom = (async () => {
       try {
@@ -6123,41 +6127,75 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         d.blob = wm.blob; d.foto_at = wm.at; d.preview = await g5blobToDataUrl(wm.blob); d.hasPhoto = true; d.fotoPath = null; d.dirty = true;
         toast(wm.gps ? 'Foto lista ✓ — ahora pulsa Guardar' : 'Foto lista (sin señal GPS: dirá "Ubicación no disponible") — ahora pulsa Guardar');
       } catch (err) { toast('No se pudo procesar la foto', true); }
-      finally { d.procesando = false; if (G5.fecha === fechaSel && g5view()) g5rerenderCard(id); }
+      finally { d.procesando = false; if (G5.fecha === fechaSel && g5view()) { g5rerenderCard(id); g5estadoDia(); } }
     })();
     d.fotoProm = prom;
     await prom;
   }
-  async function g5saveCard(eq, card) {
-    const d = G5.drafts[g5keyOf(eq.id)];
-    if (d.procesando) {                                   // la foto nueva aún no está lista: se espera, no se guarda la vieja
-      toast('Espera: la foto se está procesando…');
-      try { await d.fotoProm; } catch (e) {}
-      card = g5view() && g5view().querySelector(`.eq[data-eq="${eq.id}"]`); if (!card) return;
-    }
-    const err = card.querySelector('.err'); err.textContent = '';
-    if (!d.estado) { err.textContent = 'Marca Conforme o No conforme.'; return; }
-    if (d.estado === 'C' && !(d.preview || d.hasPhoto)) { err.textContent = 'Para Conforme es obligatoria la foto.'; return; }
-    if (d.estado === 'N' && !d.obs.trim()) { err.textContent = 'Para No conforme es obligatoria la observación.'; return; }
-    const btn = card.querySelector('.save'); btn.disabled = true; btn.textContent = 'Guardando…';
+  // Estado del día: qué falta, y si ya está todo guardado se muestra el bloque del PDF
+  function g5estadoDia() {
+    const v = g5view(); if (!v) return;
+    const box = v.querySelector('#diabox'), pdfP = v.querySelector('#pdfPanel'), btn = v.querySelector('#guardardia');
+    if (!box || !pdfP || !btn) return;
+    const eqs = g5eq(G5.unitId), ds = eqs.map(e => g5draftFor(e));
+    const marcados = ds.filter(d => d.estado), guardados = ds.filter(d => d.saved && !d.dirty && !d.procesando);
+    const pendientes = ds.filter(d => d.procesando || d.dirty || (d.estado && !d.saved)).length;
+    const procesando = ds.some(d => d.procesando);
+    btn.disabled = procesando || (!pendientes && !marcados.length);
+    btn.textContent = procesando ? '⏳ Procesando foto…' : (pendientes || !marcados.length ? '💾 Guardar' : '✓ Día guardado');
+    if (!marcados.length) box.textContent = 'Marca cada equipo como Conforme o No conforme (con su foto) y pulsa Guardar.';
+    else if (pendientes) box.textContent = `${pendientes} equipo(s) con cambios sin guardar.`;
+    else box.textContent = `${guardados.length} de ${eqs.length} equipos guardados en este día.`;
+    const listo = !pendientes && guardados.length > 0;
+    pdfP.hidden = !listo;
+  }
+  function g5validaCard(eq, d) {
+    if (!d.estado) return null;                                         // sin marcar: no se guarda ni es error
+    if (d.estado === 'C' && !(d.preview || d.hasPhoto)) return 'Para Conforme es obligatoria la foto.';
+    if (d.estado === 'N' && !d.obs.trim()) return 'Para No conforme es obligatoria la observación.';
+    return '';
+  }
+  async function g5saveOne(eq, d) {
     const reg = { unit_id: G5.unitId, unidad_numero: g5unit(G5.unitId).numero, fecha: G5.fecha, equipo_id: eq.id, estado: d.estado, observacion: d.obs, equipo_nombre: eq.nombre, serie: eq.serie, foto_at: d.foto_at || Date.now() };
-    try {
-      const r = await g5saveReg(reg, d.blob);
-      d.saved = true; d.dirty = false;
-      // optimista: dejar el registro en la lista de inmediato para que la tarjeta muestre "Guardado" aunque el refresco tarde
-      const regLocal = Object.assign({}, reg, { foto: d.preview || null });
-      G5._regs = (G5._regs || []).filter(x => !(x.equipo_id === eq.id && x.fecha === G5.fecha)).concat([regLocal]);
-      d.blob = null;
-      toast(r.online ? 'Guardado ✓' : 'Guardado en el celular (se sube con internet)');
-      g5renderCal(); g5rerenderCard(eq.id);
-      const gb = g5view() && g5view().querySelector('#genpdfreg'); if (gb) gb.disabled = false;
-      try { const fresh = await g5listReg(G5.unitId, G5.mes); if (fresh && fresh.length) { G5._regs = fresh; g5renderCal(); if (g5view()) g5rerenderCard(eq.id); } } catch (e) {}
-    } catch (e) { err.textContent = 'No se pudo guardar. Intenta de nuevo.'; btn.disabled = false; btn.textContent = 'Guardar'; }
+    const r = await g5saveReg(reg, d.blob);
+    d.saved = true; d.dirty = false; d.blob = null;
+    const regLocal = Object.assign({}, reg, { foto: d.preview || null });
+    G5._regs = (G5._regs || []).filter(x => !(x.equipo_id === eq.id && x.fecha === G5.fecha)).concat([regLocal]);
+    return r;
+  }
+  // Un solo botón: guarda todos los equipos del día que tengan algo marcado o cambiado
+  async function g5guardarDia(btn) {
+    const v = g5view(); const fecha = G5.fecha; const eqs = g5eq(G5.unitId);
+    // esperar fotos que aún se procesan (para no guardar sin la foto nueva)
+    for (const eq of eqs) { const d = G5.drafts[g5keyOf(eq.id)]; if (d && d.procesando) { toast('Esperando que termine la foto…'); try { await d.fotoProm; } catch (e) {} } }
+    if (G5.fecha !== fecha) return;
+    // validar todo primero
+    let errores = 0, aGuardar = [];
+    for (const eq of eqs) {
+      const d = g5draftFor(eq), card = v.querySelector(`.eq[data-eq="${eq.id}"]`), errEl = card && card.querySelector('.err');
+      const msg = g5validaCard(eq, d); if (errEl) errEl.textContent = msg || '';
+      if (msg) errores++; else if (msg === '' && (d.dirty || !d.saved)) aGuardar.push([eq, d]);
+    }
+    if (errores) { toast('Revisa los equipos marcados en rojo', true); g5estadoDia(); const first = v.querySelector('.err:not(:empty)'); if (first) first.closest('.eq').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!aGuardar.length) { toast('No hay cambios por guardar'); g5estadoDia(); return; }
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    let ok = 0, offline = 0, fallo = 0;
+    for (const [eq, d] of aGuardar) {
+      try { const r = await g5saveOne(eq, d); ok++; if (!r.online) offline++; }
+      catch (e) { fallo++; const card = v.querySelector(`.eq[data-eq="${eq.id}"]`); if (card) card.querySelector('.err').textContent = 'No se pudo guardar. Intenta de nuevo.'; }
+      if (G5.fecha === fecha) g5rerenderCard(eq.id);
+    }
+    if (G5.fecha !== fecha) return;
+    g5renderCal(); g5estadoDia();
+    if (fallo) toast(`Guardados ${ok}; ${fallo} no se pudieron guardar`, true);
+    else toast(offline ? `Guardado en el celular (${ok}) — se sube con internet` : `Guardado ✓ (${ok} equipo${ok === 1 ? '' : 's'})`);
+    if (!fallo) { const pp = v.querySelector('#pdfPanel'); if (pp && !pp.hidden) pp.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    try { const fresh = await g5listReg(G5.unitId, G5.mes); if (fresh && fresh.length && G5.fecha === fecha) { G5._regs = fresh; g5renderCal(); } } catch (e) {}
   }
   async function g5delCard(eq) {
     await g5delReg(G5.unitId, G5.fecha, eq.id); delete G5.drafts[g5keyOf(eq.id)];
     try { G5._regs = await g5listReg(G5.unitId, G5.mes); } catch (e) {}
-    toast('Registro borrado'); g5renderCal(); g5rerenderCard(eq.id);
+    toast('Registro borrado'); g5renderCal(); g5rerenderCard(eq.id); g5estadoDia();
   }
   // Genera el PDF de la semana, lo guarda en el repositorio y lo envía automáticamente al correo del usuario
   async function g5genEnviarPDF(btn) {
