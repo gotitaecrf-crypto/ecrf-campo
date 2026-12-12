@@ -5911,12 +5911,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function g5render() {
     const box = document.getElementById('gpfoBox'); if (!box) return;
-    const tabs = [['reg', 'Registro'], ['rep', 'Reporte / PDF'], ['repo', 'Repositorio']];
-    if (G5.tab === 'adm') G5.tab = 'reg';
+    const tabs = [['reg', 'Registro'], ['repo', 'Repositorio']];
+    if (G5.tab === 'adm' || G5.tab === 'rep') G5.tab = 'reg';
     box.innerHTML = `<div class="g5wrap"><nav class="g5tabs">${tabs.map(([k, l]) => `<button data-g5tab="${k}" class="${G5.tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav><div id="g5view"></div></div>`;
     box.querySelector('.g5tabs').onclick = e => { const b = e.target.closest('[data-g5tab]'); if (!b) return; G5.tab = b.dataset.g5tab; g5render(); };
     if (G5.tab === 'reg') g5viewReg();
-    else if (G5.tab === 'rep') g5viewRep();
     else if (G5.tab === 'repo') g5viewRepo();
   }
   const g5view = () => document.getElementById('g5view');
@@ -5931,6 +5930,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     let regs = []; try { regs = await g5listReg(G5.unitId, G5.mes); } catch (e) {}
     G5._regs = regs;
     const u = g5unit(G5.unitId), wr = DD.weekRange(G5.fecha), dom = DD.dow(G5.fecha) === 0;
+    const wkCount = regs.filter(r => r.fecha >= wr.lunes && r.fecha <= wr.sabado).length;
     const pend = await g5pendCount();
     v.innerHTML = `
       <div class="panel">
@@ -5947,7 +5947,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="cal" id="cal"></div>
         <p class="small muted">Verde = día completo · Amarillo = día parcial · La foto lleva la fecha y hora de cuando la tomas (sin ubicación).</p>
       </div>
-      <div id="eqs"></div>`;
+      <div id="eqs"></div>
+      <div class="panel">
+        <h3>PDF de la semana</h3>
+        <p class="small muted">Semana del ${DD.dmy(wr.lunes)} al ${DD.dmy(wr.sabado)} · Unidad N° ${u.numero}. Al generar, el PDF se envía a tu correo y queda en Repositorio.</p>
+        <div class="rowbtn"><button class="btn green" id="genpdfreg" ${wkCount ? '' : 'disabled'}>📄 Generar PDF y enviar a mi correo</button></div>
+        ${wkCount ? '' : '<p class="small muted">Registra al menos un equipo de esta semana para habilitar el PDF.</p>'}
+        <div id="pdfbox2" style="margin-top:10px"></div>
+      </div>`;
     g5renderCal();
     if (dom) g5view().querySelector('#eqs').innerHTML = '<div class="panel err">El formulario GPFO0515 solo contempla de lunes a sábado. Elige otro día.</div>';
     else g5view().querySelector('#eqs').innerHTML = `<h3>${DD.DIAS[DD.dow(G5.fecha)]} ${DD.dmy(G5.fecha)}</h3>` + g5eq(G5.unitId).map(g5cardHTML).join('');
@@ -5988,6 +5995,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const up = t.closest('[data-u]'); if (up && up.closest('#upills')) { G5.unitId = up.dataset.u; G5.drafts = {}; return g5viewReg(); }
     const mb = t.closest('[data-mes]'); if (mb) return g5shiftMonth(+mb.dataset.mes);
     const dd = t.closest('#cal button[data-d]'); if (dd) { G5.fecha = dd.dataset.d; G5.drafts = {}; return g5viewReg(); }
+    if (t.id === 'genpdfreg') return g5genEnviarPDF(t);
     const card = t.closest('.eq'); if (!card) return;
     const id = card.dataset.eq, eq = ((G5master && G5master.equipos) || []).find(x => x.id === id), d = G5.drafts[g5keyOf(id)];
     const sb = t.closest('[data-st]'); if (sb) { d.estado = sb.dataset.st; d.obs = card.querySelector('.obs').value; return g5rerenderCard(id); }
@@ -6018,10 +6026,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const reg = { unit_id: G5.unitId, fecha: G5.fecha, equipo_id: eq.id, estado: d.estado, observacion: d.obs, equipo_nombre: eq.nombre, serie: eq.serie, foto_at: d.foto_at || Date.now() };
     try {
       const r = await g5saveReg(reg, d.blob);
-      d.saved = true; d.blob = null;
+      d.saved = true;
+      // optimista: dejar el registro en la lista de inmediato para que la tarjeta muestre "Guardado" aunque el refresco tarde
+      const regLocal = Object.assign({}, reg, { foto: d.preview || null });
+      G5._regs = (G5._regs || []).filter(x => !(x.equipo_id === eq.id && x.fecha === G5.fecha)).concat([regLocal]);
+      d.blob = null;
       toast(r.online ? 'Guardado ✓' : 'Guardado en el celular (se sube con internet)');
-      try { G5._regs = await g5listReg(G5.unitId, G5.mes); } catch (e) {}
       g5renderCal(); g5rerenderCard(eq.id);
+      const gb = g5view() && g5view().querySelector('#genpdfreg'); if (gb) gb.disabled = false;
+      try { const fresh = await g5listReg(G5.unitId, G5.mes); if (fresh && fresh.length) { G5._regs = fresh; g5renderCal(); if (g5view()) g5rerenderCard(eq.id); } } catch (e) {}
     } catch (e) { err.textContent = 'No se pudo guardar. Intenta de nuevo.'; btn.disabled = false; btn.textContent = 'Guardar'; }
   }
   async function g5delCard(eq) {
@@ -6029,8 +6042,28 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     try { G5._regs = await g5listReg(G5.unitId, G5.mes); } catch (e) {}
     toast('Registro borrado'); g5renderCal(); g5rerenderCard(eq.id);
   }
+  // Genera el PDF de la semana, lo guarda en el repositorio y lo envía automáticamente al correo del usuario
+  async function g5genEnviarPDF(btn) {
+    const box = g5view().querySelector('#pdfbox2'); const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Generando y enviando…';
+    box.innerHTML = '<p class="muted">Generando PDF y enviando a tu correo…</p>';
+    G5.verifica = (G5me && G5me.nombre) || G5.verifica || '';
+    const lunes = DD.weekRange(G5.fecha).lunes;
+    try {
+      if (!enLinea()) { box.innerHTML = '<p class="err">Necesitas internet para generar y enviar el PDF. Tus registros quedan guardados; inténtalo con conexión.</p>'; btn.disabled = false; btn.textContent = old; return; }
+      const { doc, n } = await g5genDoc(G5.unitId, lunes);
+      if (!n) { box.innerHTML = '<p class="err">No hay registros en esta semana.</p>'; btn.disabled = false; btn.textContent = old; return; }
+      const b64 = doc.output('datauristring').split(',')[1];
+      const meta = { unit_id: G5.unitId, mes: lunes.slice(0, 7), nombre: `GPFO0515_U${g5unit(G5.unitId).numero}_sem_${lunes}` };
+      const res = await g5api('saveReporte', { meta, pdf: b64, enviar: true });
+      const dest = (res && res.correo) ? res.correo : 'tu correo';
+      box.innerHTML = '<p class="small" style="color:var(--ok)">✓ PDF generado y enviado a <b>' + g5esc(dest) + '</b>. También quedó en el Repositorio para descargarlo.</p>';
+      toast('PDF enviado a tu correo ✓');
+    } catch (e) { box.innerHTML = '<p class="err">No se pudo generar/enviar el PDF: ' + g5esc(e.message || e.code || e) + '</p>'; }
+    btn.disabled = false; btn.textContent = old;
+  }
 
-  /* ===================== VISTA: REPORTE / PDF ===================== */
+  /* ===================== VISTA: REPORTE / PDF (en desuso; el PDF se genera desde Registro) ===================== */
   const g5canNextWeek = () => G5.repWeek < DD.weekRange(DD.today()).lunes;
   async function g5viewRep() {
     const v = g5view(); v.innerHTML = `<div class="panel"><p class="muted">Cargando…</p></div>`;
