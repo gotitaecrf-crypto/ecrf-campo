@@ -5939,7 +5939,31 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     box.innerHTML = `<div class="g5wrap"><div class="g5panel"><p class="muted">Cargando…</p></div></div>`;
     await g5ensureSesion();
     try { await g5loadMe(); await g5loadMaster(); } catch (e) {
-      box.innerHTML = `<div class="g5wrap"><div class="g5panel"><p class="err">${enLinea() ? 'No se pudo cargar el formulario. Vuelve a entrar a la app (con internet) e inténtalo de nuevo.' : 'Estás sin internet y este equipo aún no tiene los datos descargados. Conéctate una vez para activarlo.'}</p></div></div>`; return;
+      if (!enLinea()) { box.innerHTML = `<div class="g5wrap"><div class="panel"><p class="err">Estás sin internet y este equipo aún no tiene los datos descargados. Conéctate una vez para activarlo.</p></div></div>`; return; }
+      // Sin sesión propia del GPFO0515 (p. ej. iPhone, o se entró a la app antes de la actualización): se pide la contraseña una sola vez
+      const ficha = localStorage.getItem('ecrf_ficha') || '';
+      box.innerHTML = `<div class="g5wrap"><div class="panel">
+        <h3>Activar GPFO0515 en este equipo</h3>
+        <p class="small muted">Ingresa tu contraseña de la app (la misma con la que entras) para activar el formulario. Solo se pide una vez.</p>
+        <label class="f">FICHA</label><input id="g5f" value="${g5esc(ficha)}" ${ficha ? 'readonly' : ''} autocomplete="username">
+        <label class="f" style="margin-top:8px">CONTRASEÑA</label><input id="g5c" type="password" autocomplete="current-password" inputmode="numeric">
+        <div class="rowbtn"><button class="btn green" id="g5entrar">Entrar</button></div>
+        <p class="err" id="g5err"></p>
+      </div></div>`;
+      const entrar = async () => {
+        const f = box.querySelector('#g5f').value.trim(), c = box.querySelector('#g5c').value.trim(), er = box.querySelector('#g5err'), bt = box.querySelector('#g5entrar');
+        if (!f || !c) { er.textContent = 'Completa ficha y contraseña.'; return; }
+        bt.disabled = true; bt.textContent = 'Entrando…'; er.textContent = '';
+        try {
+          await gpfoLogin(f, c);                                  // lanza error si la contraseña no es válida
+          try { sessionStorage.setItem('ecrf_clave', c); } catch (x) {}
+          if (!localStorage.getItem('ecrf_ficha')) localStorage.setItem('ecrf_ficha', f);
+          G5me = null; G5master = null; g5boot();
+        } catch (x) { er.textContent = (x && x.message) || 'No se pudo entrar. Revisa la contraseña o tu conexión.'; bt.disabled = false; bt.textContent = 'Entrar'; }
+      };
+      box.querySelector('#g5entrar').onclick = entrar;
+      box.querySelector('#g5c').onkeydown = ev => { if (ev.key === 'Enter') entrar(); };
+      return;
     }
     if (state.vista !== 'GPFO0515') return;
     const us = g5units();
