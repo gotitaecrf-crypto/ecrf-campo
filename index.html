@@ -2610,6 +2610,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const r = regActual(id);
     if (!r || r.local || r.editPendiente) { toast("Las fotos aún se están subiendo. Espera un momento.", true); return; }
     if (!cfgCorreo()) { toast("Aún no hay plantilla de correo configurada (Panel → Plantilla correo)", true); return; }
+    // Android ya pregunta solo «Abrir con… Gmail / Outlook» al usar el correo del teléfono; los enlaces directos a Gmail/Outlook
+    // dan «error de redirección» en Chrome. En iPhone sí hace falta el menú, porque mailto abre siempre Mail.
+    if (/Android/i.test(navigator.userAgent)) { correoFuga(r, "mail"); return; }
     elegirAppCorreo(r);
   }
   // El operario confirma que ya lo envió (el celular no avisa a la app)
