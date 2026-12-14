@@ -5376,6 +5376,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       resetForm(); state.rutaSel = null; state.rutaQuery = "";
     } else if (["PLANO_GIS", "PLANIFICADOR_RUTAS", "LABORATORIO_ECRF", "SGIO", "CENTRO_CONTROL", "CUADRILLAS", "SUPERVISION", "VERIF_VEHICULOS", "BUSCADOR_REG", "GPFO0515"].includes(id)) {
       state.vista = id; state.labTab = "vehiculo";
+      if (id === "VERIF_VEHICULOS") { state.vehVista = "lista"; state.vehLista = null; state.veh = null; }
       if (id === "CENTRO_CONTROL") { state.ccDatos = null; state.ccEncuadrado = false; }
       // La actualización del SGIO NO se dispara al entrar: solo al pulsar «Actualizar» (Centro de Control) o «Buscar» (Incidencias).
       if (id === "CUADRILLAS") { state.cq = null; state.cqVerDetalle = false; }   // al entrar, siempre lo último   // al entrar, siempre lo último del SGIO
@@ -5593,15 +5594,124 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   let vehC1 = null, vehC2 = null;   // contextos de las firmas
 
   function vehInit() {
-    if (!state.veh) state.veh = { placa: "", datos: {}, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {} };
+    if (!state.veh) state.veh = { id: "", placa: "", datos: {}, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {} };
     return state.veh;
   }
   function vehFirmaFile(dataUrl) {   // dataURL -> File para marca de agua/guardado (no se usa marca de agua en firmas)
     return dataUrl || "";
   }
+  // ---- Módulo en dos etapas: lista → formulario (etapa 1, campo) → firma del supervisor (etapa 2, oficina) ----
   function renderVehiculos() {
-    const v = vehInit();
     const app = document.getElementById("app"); app.classList.add("max-w-md");
+    if (!state.vehVista) state.vehVista = "lista";
+    if (state.vehVista === "form") renderVehForm();
+    else if (state.vehVista === "firmar") renderVehFirmar();
+    else renderVehLista();
+  }
+  function vehTop(sub) {
+    return `<div class="vh-top"><button class="vh-volver" id="vhVolver" aria-label="Volver">‹</button>
+        <div class="ico">🚚</div><div class="min-w-0"><b>Verificación de Vehículos</b><small>DGMFO0029 · ${escA(sub || state.operario || "")}</small></div></div>`;
+  }
+  async function vehCargarLista(forzar) {
+    if (state.vehLista && !forzar) return state.vehLista;
+    if (!enLinea()) { state.vehLista = state.vehLista || { items: [], offline: true }; return state.vehLista; }
+    try { const r = await rdApi("veh_listar", {}); state.vehLista = { items: r.items || [], admin: !!r.admin, t: Date.now() }; }
+    catch (e) { state.vehLista = { items: [], error: msgError(e) }; }
+    return state.vehLista;
+  }
+  function renderVehLista() {
+    const app = document.getElementById("app");
+    const L = state.vehLista;
+    const pend = L ? L.items.filter(x => x.estado !== "COMPLETA") : [];
+    const comp = L ? L.items.filter(x => x.estado === "COMPLETA") : [];
+    const tarjeta = (x, p) => `<div class="vh-card ${p ? "pend" : ""}" data-vid="${escA(x.id)}">
+        <div class="vh-card-h"><b>🚚 ${escA(x.placa || "SIN PLACA")}</b><span class="vh-est ${p ? "pend" : "ok"}">${p ? "⏳ Falta firma del supervisor" : "✓ Completa"}</span></div>
+        <div class="vh-card-s">${[x.fecha + " " + x.hora, x.tipo, x.conductor ? "Conductor: " + x.conductor : ""].filter(Boolean).map(escA).join(" · ")}</div>
+        <div class="vh-card-s">${[x.operativo, x.autorizado ? "Autorizado: " + x.autorizado : "", L && L.admin ? x.operario : ""].filter(Boolean).map(escA).join(" · ")}</div>
+        ${p ? `<div class="vh-card-b"><button class="vh-btn-firmar" data-firmar="${escA(x.id)}">✍️ Firma del supervisor</button><button class="vh-btn-edit" data-editar="${escA(x.id)}">Editar</button></div>`
+            : `<div class="vh-card-b">${x.enlace ? `<a class="vh-btn-edit" href="${escA(x.enlace)}" target="_blank" rel="noopener">📄 Ver PDF</a>` : ""}<span class="vh-card-s">Firmado: ${escA(x.fechaFirma || "")}</span></div>`}
+      </div>`;
+    app.innerHTML = `${vehEstilos()}${vehTop()}
+      <div style="padding:12px">
+        <button class="vh-nueva" id="vhNueva">＋ Nueva verificación</button>
+        <div class="vh-hint" style="margin:6px 2px 0">En campo se llena todo y se guarda. La firma del Responsable de Grupo / Supervisor se toma después, en la oficina, desde la tarjeta pendiente.</div>
+      </div>
+      <div class="vh-sec"><h3>PENDIENTES DE FIRMA DEL SUPERVISOR<span class="vh-tag">${pend.length}</span></h3><div class="vh-pad" id="vhPend">
+        ${!L ? `<div class="vh-hint">Cargando…</div>` : L.error ? `<div class="vh-hint" style="color:#DC2626">${escA(L.error)}</div>` : L.offline ? `<div class="vh-hint">Sin internet: conéctate para ver tus pendientes.</div>` : pend.length ? pend.map(x => tarjeta(x, true)).join("") : `<div class="vh-hint">No tienes verificaciones pendientes de firma.</div>`}
+      </div></div>
+      <div class="vh-sec"><h3>COMPLETADAS<span class="vh-tag">${comp.length}</span></h3><div class="vh-pad">
+        ${L && comp.length ? comp.map(x => tarjeta(x, false)).join("") : `<div class="vh-hint">${L ? "Aún no hay verificaciones completas." : ""}</div>`}
+      </div></div>
+      <div style="height:20px"></div>`;
+    document.getElementById("vhVolver").onclick = () => { state.vehVista = "lista"; abrirModulo(""); };
+    document.getElementById("vhNueva").onclick = () => { state.veh = null; vehInit(); state.vehVista = "form"; renderVehiculos(); };
+    app.querySelectorAll("[data-firmar]").forEach(b => b.onclick = () => vehAbrirFirmar(b.dataset.firmar));
+    app.querySelectorAll("[data-editar]").forEach(b => b.onclick = () => vehAbrirEditar(b.dataset.editar));
+    if (!L) vehCargarLista().then(() => { if (state.vista === "VERIF_VEHICULOS" && state.vehVista === "lista") renderVehLista(); });
+  }
+  async function vehAbrirEditar(id) {
+    if (!enLinea()) { toast("Necesitas internet para editar", true); return; }
+    toast("Cargando verificación…");
+    try {
+      const r = await rdApi("veh_obtener", { id, conFotos: true });
+      const g = r.reg;
+      state.veh = { id: g.id, placa: g.placa || "", datos: g.datos || {}, chk: g.chk || {}, sino: g.sino || {}, ai: g.ai || {}, operar: g.operar || "", autoriz: g.autoriz || "",
+        mantFecha: g.mantFecha || "", mantDoc: g.mantDoc || "", obs: (g.obs && g.obs.length) ? g.obs : [""], med: (g.med && g.med.length) ? g.med : [{}],
+        fotos: (g.fotos || []).map(f => ({ id: f.id, titulo: f.titulo || "", url: f.b64 || "" })), firmas: { f1: g.firmaConductor || "" }, fecha: g.fecha };
+      state.vehVista = "form"; renderVehiculos();
+    } catch (e) { toast(msgError(e), true); }
+  }
+  async function vehAbrirFirmar(id) {
+    if (!enLinea()) { toast("Necesitas internet para firmar y generar el PDF", true); return; }
+    const x = (state.vehLista && state.vehLista.items.find(i => i.id === id)) || null;
+    state.vehFirma = { id, info: x, responsable: (x && x.responsable) || "", fichaResp: (x && x.fichaResp) || "", firma: "" };
+    state.vehVista = "firmar"; renderVehiculos();
+  }
+  function renderVehFirmar() {
+    const app = document.getElementById("app"), F = state.vehFirma, x = F.info || {};
+    app.innerHTML = `${vehEstilos()}${vehTop("Etapa 2 · firma del supervisor")}
+      <div class="vh-sec"><h3>RESUMEN DE LA VERIFICACIÓN</h3><div class="vh-pad">
+        <div class="vh-res"><b>Placa</b><span>${escA(x.placa || "")}</span></div>
+        <div class="vh-res"><b>Fecha</b><span>${escA(x.fecha || "")} ${escA(x.hora || "")}</span></div>
+        <div class="vh-res"><b>Verificó</b><span>${escA(x.operario || state.operario || "")}</span></div>
+        <div class="vh-res"><b>Conductor</b><span>${escA(x.conductor || "—")}</span></div>
+        <div class="vh-res"><b>Condiciones</b><span>${escA(x.operativo || "—")}</span></div>
+        <div class="vh-res"><b>Autorizado</b><span>${escA(x.autorizado || "—")}</span></div>
+        <div class="vh-res"><b>Observaciones</b><span>${x.nObs || 0}</span></div>
+        <div class="vh-res"><b>Fotos</b><span>${x.nFotos || 0}</span></div>
+      </div></div>
+      <div class="vh-sec"><h3>FIRMA DEL RESPONSABLE DE GRUPO / SUPERVISOR</h3><div class="vh-pad">
+        <div class="vh-grid2"><div class="f"><label>Responsable de Grupo / Supervisor</label><input id="vhRespN" value="${escA(F.responsable)}"></div>
+        <div class="f"><label>Ficha N°</label><input id="vhRespF" value="${escA(F.fichaResp)}" inputmode="numeric"></div></div>
+        <div class="vh-frow"><label>Firme aquí</label><button class="vh-mini" id="vhClrSup">Borrar</button></div>
+        <canvas class="vh-firma" id="vhFSup"></canvas>
+        <div class="vh-hint">Al firmar se genera el PDF con las dos firmas, se guarda en Drive y se envía al correo del operario.</div>
+      </div></div>
+      <div style="height:78px"></div>
+      <div class="vh-guardar"><button id="vhFirmarBtn">✍️ Firmar y generar PDF</button><div id="vhMsg" class="vh-gmsg"></div></div>`;
+    document.getElementById("vhVolver").onclick = () => { state.vehVista = "lista"; renderVehiculos(); };
+    document.getElementById("vhRespN").oninput = e => F.responsable = e.target.value;
+    document.getElementById("vhRespF").oninput = e => F.fichaResp = e.target.value;
+    vehFirma(document.getElementById("vhFSup"), "firma", F);
+    document.getElementById("vhClrSup").onclick = () => { const cv = document.getElementById("vhFSup"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); F.firma = ""; };
+    document.getElementById("vhFirmarBtn").onclick = vehFirmarEnviar;
+  }
+  async function vehFirmarEnviar() {
+    const F = state.vehFirma, btn = document.getElementById("vhFirmarBtn"), msg = document.getElementById("vhMsg");
+    if (!F.firma) { msg.innerHTML = `<span style="color:#DC2626">Falta la firma del supervisor.</span>`; return; }
+    btn.disabled = true; btn.textContent = "Generando PDF…"; msg.textContent = "";
+    try {
+      const r = await rdApi("veh_firmar", { id: F.id, firma: F.firma, responsable: F.responsable, fichaResp: F.fichaResp });
+      if (!r || !r.ok) throw new Error((r && r.msg) || "No se pudo firmar");
+      msg.innerHTML = `<span style="color:#16A34A">✓ ${r.yaFirmada ? "Ya estaba firmada" : "Firmada y PDF generado"}. ${r.correo ? "Correo enviado a " + escA(r.correo) : ""}</span>`;
+      toast("Verificación completa ✅");
+      state.vehLista = null;
+      setTimeout(() => { state.vehVista = "lista"; renderVehiculos(); }, 1400);
+    } catch (e) { btn.disabled = false; btn.textContent = "✍️ Firmar y generar PDF"; msg.innerHTML = `<span style="color:#DC2626">${escA(e.message || e)}</span>`; }
+  }
+  function renderVehForm() {
+    const v = vehInit();
+    const app = document.getElementById("app");
     const enc = n => `<div class="f"><label>${escA(VEH_ENC.find(e => e[0] === n)[1])}</label><input data-enc="${n}" value="${escA(v.datos[n] || "")}" ${n === "kilometraje" ? 'inputmode="numeric"' : ""}></div>`;
     const chkRows = g => g.items.map((it, i) => {
       const val = (v.chk[g.id] || {})[i];
@@ -5631,9 +5741,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="f" style="flex:1;margin:0"><label>Anexo ${i + 1} — título</label><input data-foto="${i}" value="${escA(f.titulo || "")}" placeholder="Ej. Llanta delantera derecha"></div>
       <button class="vh-del" data-fotodel="${i}" aria-label="Quitar">✕</button></div>`).join("");
 
-    app.innerHTML = `${vehEstilos()}
-      <div class="vh-top"><button class="vh-volver" id="vhVolver" aria-label="Volver">‹</button>
-        <div class="ico">🚚</div><div class="min-w-0"><b>Verificación de Vehículos</b><small>DGMFO0029 · ${escA(state.operario || "")}</small></div></div>
+    app.innerHTML = `${vehEstilos()}${vehTop(v.id ? "Editando · " + (v.placa || "") : "Etapa 1 · llenado en campo")}
+      ${v.id ? `<div class="vh-aviso">Estás corrigiendo una verificación pendiente de firma (${escA(v.fecha || "")}). Al guardar se reemplazan los datos.</div>` : ""}
       ${sec("DATOS DEL VEHÍCULO", "", `
         <div class="f"><label>N° de Placa</label><input id="vhPlaca" value="${escA(v.placa || "")}" placeholder="Ej. ABC-123" style="font-weight:700;text-transform:uppercase"></div>
         <div class="vh-grid2">${VEH_ENC.slice(0, 12).map(e => enc(e[0])).join("")}</div>
@@ -5656,22 +5765,21 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       ${sec("MEDIDAS CORRECTIVAS", "", `<div id="vhMed">${medRows}</div><button class="vh-add" id="vhAddMed">+ Agregar medida</button>`)}
       ${sec("FOTOS (ANEXOS)", "", `<div id="vhFotos">${fotoRows}</div><button class="vh-add" id="vhAddFoto">📷 Agregar foto</button>
         <input type="file" id="vhFotoIn" accept="image/*" capture="environment" hidden>`)}
-      ${sec("FIRMAS", "", `
+      ${sec("FIRMA DEL CONDUCTOR", "", `
         <div class="vh-frow"><label>Conductor del Veh./Maq.</label><button class="vh-mini" data-clr="1">Borrar</button></div>
         <canvas class="vh-firma" id="vhF1"></canvas>
-        <div class="vh-frow" style="margin-top:12px"><label>Responsable de Grupo / Supervisor</label><button class="vh-mini" data-clr="2">Borrar</button></div>
-        <canvas class="vh-firma" id="vhF2"></canvas>`)}
+        <div class="vh-aviso" style="margin:10px 0 0">✍️ La firma del <b>Responsable de Grupo / Supervisor</b> se toma en la oficina (etapa 2), desde la tarjeta pendiente de este registro.</div>`)}
       ${sec("CONFORMIDAD", "", `
         <div class="f"><label>Responsable de la verificación</label><input class="vh-ro" value="${escA(state.operario || "")}" readonly></div>
-        <div class="f"><label>Fecha</label><input class="vh-ro" value="${new Date().toLocaleDateString("es-PE")}" readonly></div>
+        <div class="f"><label>Fecha</label><input class="vh-ro" value="${escA(v.fecha || new Date().toLocaleDateString("es-PE"))}" readonly></div>
         <div class="vh-hint">Se toman del usuario y la fecha del dispositivo (no editables).</div>`)}
       <div style="height:78px"></div>
-      <div class="vh-guardar"><button id="vhGuardar">Guardar y generar PDF</button><div id="vhMsg" class="vh-gmsg"></div></div>`;
+      <div class="vh-guardar"><button id="vhGuardar">${v.id ? "Guardar cambios (sigue pendiente de firma)" : "Guardar (pendiente de firma del supervisor)"}</button><div id="vhMsg" class="vh-gmsg"></div></div>`;
     activarVehiculos();
   }
   function activarVehiculos() {
     const v = state.veh, app = document.getElementById("app");
-    document.getElementById("vhVolver").onclick = () => { if (confirm("¿Salir del formulario? Se perderá lo no guardado.")) { state.veh = null; abrirModulo(""); } };
+    document.getElementById("vhVolver").onclick = () => { if (confirm("¿Salir del formulario? Se perderá lo no guardado.")) { state.veh = null; state.vehVista = "lista"; renderVehiculos(); } };
     const placa = document.getElementById("vhPlaca");
     placa.oninput = () => { v.placa = placa.value.toUpperCase(); };
     placa.onblur = () => vehAutocompletar(v.placa);
@@ -5693,30 +5801,31 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.getElementById("vhMantFecha").oninput = e => v.mantFecha = e.target.value;
     document.getElementById("vhMantDoc").oninput = e => v.mantDoc = e.target.value;
     app.querySelectorAll("[data-obs]").forEach(t => t.oninput = () => { v.obs[+t.dataset.obs] = t.value; });
-    document.getElementById("vhAddObs").onclick = () => { v.obs.push(""); renderVehiculos(); };
+    document.getElementById("vhAddObs").onclick = () => { v.obs.push(""); renderVehForm(); };
     app.querySelectorAll("[data-med]").forEach(inp => inp.oninput = () => { const i = +inp.dataset.med; v.med[i] = v.med[i] || {}; v.med[i][inp.dataset.k] = inp.value; });
-    document.getElementById("vhAddMed").onclick = () => { v.med.push({}); renderVehiculos(); };
+    document.getElementById("vhAddMed").onclick = () => { v.med.push({}); renderVehForm(); };
     app.querySelectorAll("[data-foto]").forEach(inp => inp.oninput = () => { v.fotos[+inp.dataset.foto].titulo = inp.value; });
-    app.querySelectorAll("[data-fotodel]").forEach(b => b.onclick = () => { v.fotos.splice(+b.dataset.fotodel, 1); renderVehiculos(); });
+    app.querySelectorAll("[data-fotodel]").forEach(b => b.onclick = () => { v.fotos.splice(+b.dataset.fotodel, 1); renderVehForm(); });
     const fin = document.getElementById("vhFotoIn");
     document.getElementById("vhAddFoto").onclick = () => fin.click();
     fin.onchange = async () => { const f = fin.files[0]; if (!f) return; try {
       const real = Date.now(); const blob = await watermarkPhoto(f, false, new Date(), real, ["VERIFICACIÓN DE VEHÍCULOS", v.placa ? "Placa: " + v.placa : ""]);
-      v.fotos.push({ titulo: "", url: URL.createObjectURL(blob), blob }); renderVehiculos();
-    } catch (e) { v.fotos.push({ titulo: "", url: URL.createObjectURL(f), blob: f }); renderVehiculos(); } fin.value = ""; };
-    vehC1 = vehFirma(document.getElementById("vhF1"), "f1"); vehC2 = vehFirma(document.getElementById("vhF2"), "f2");
+      v.fotos.push({ titulo: "", url: URL.createObjectURL(blob), blob }); renderVehForm();
+    } catch (e) { v.fotos.push({ titulo: "", url: URL.createObjectURL(f), blob: f }); renderVehForm(); } fin.value = ""; };
+    vehC1 = vehFirma(document.getElementById("vhF1"), "f1", v.firmas);
     app.querySelectorAll("[data-clr]").forEach(b => b.onclick = () => { const cv = document.getElementById("vhF" + b.dataset.clr); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); v.firmas["f" + b.dataset.clr] = ""; });
     document.getElementById("vhGuardar").onclick = guardarVehiculo;
   }
-  function vehFirma(cv, clave) {
+  // Lienzo de firma: guarda el trazo (PNG) en store[clave]
+  function vehFirma(cv, clave, store) {
     const ctx = cv.getContext("2d"), r = cv.getBoundingClientRect();
     cv.width = r.width * 2; cv.height = r.height * 2; ctx.scale(2, 2); ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.strokeStyle = "#0A2540";
-    if (state.veh.firmas[clave]) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, r.width, r.height); im.src = state.veh.firmas[clave]; }
+    if (store[clave]) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, r.width, r.height); im.src = store[clave]; }
     let draw = false, px, py;
     const pos = e => { const b = cv.getBoundingClientRect(); const t = e.touches ? e.touches[0] : e; return [t.clientX - b.left, t.clientY - b.top]; };
     const down = e => { draw = true;[px, py] = pos(e); e.preventDefault(); };
     const move = e => { if (!draw) return; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();[px, py] = [x, y]; e.preventDefault(); };
-    const up = () => { if (draw) { draw = false; state.veh.firmas[clave] = cv.toDataURL("image/png"); } };
+    const up = () => { if (draw) { draw = false; store[clave] = cv.toDataURL("image/png"); } };
     cv.addEventListener("mousedown", down); cv.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
     cv.addEventListener("touchstart", down, { passive: false }); cv.addEventListener("touchmove", move, { passive: false }); cv.addEventListener("touchend", up);
     return ctx;
@@ -5731,19 +5840,20 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         if (veh.interno) v.datos.interno = v.datos.interno || veh.interno;
         if (veh.conductor) v.datos.conductor = v.datos.conductor || veh.conductor;
         if (veh.centro) v.datos.centro = v.datos.centro || veh.centro;
-        toast("Datos del vehículo autocompletados"); renderVehiculos();
+        toast("Datos del vehículo autocompletados"); renderVehForm();
       }
     } catch (e) {}
   }
+  // Etapa 1: guarda (o actualiza) el registro como PENDIENTE DE FIRMA. El PDF y el correo salen recién en la etapa 2.
   async function guardarVehiculo() {
     const v = state.veh, btn = document.getElementById("vhGuardar"), msg = document.getElementById("vhMsg");
+    const txtBtn = btn.textContent;
     btn.disabled = true; btn.textContent = "Guardando…"; msg.textContent = "";
     try {
-      if (!enLinea()) throw new Error("Necesitas conexión para guardar este formulario (genera PDF y correo). Intenta cuando tengas internet.");
-      // fotos -> base64
+      if (!enLinea()) throw new Error("Necesitas conexión para guardar este formulario. Intenta cuando tengas internet.");
+      // fotos: las ya subidas van con su id; las nuevas, en base64
       const fotos = [];
-      for (const f of v.fotos) { if (f.blob) fotos.push({ titulo: f.titulo || "", b64: await blobB64(f.blob) }); }
-      // secciones ya como etiqueta→valor (para que el servidor arme el PDF genérico, sin duplicar las 96 etiquetas)
+      for (const f of v.fotos) { if (f.id) fotos.push({ id: f.id, titulo: f.titulo || "" }); else if (f.blob) fotos.push({ titulo: f.titulo || "", b64: await blobB64(f.blob) }); }
       const secciones = [];
       VEH_CHK.forEach(g => {
         const filas = g.items.map((it, i) => ({ n: it, v: (v.chk[g.id] || {})[i] ? "✓" : "—" }));
@@ -5756,10 +5866,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
       const datosLbl = VEH_ENC.filter(e => e[0] !== "clase" && e[0] !== "categoria").map(e => ({ n: e[1], v: v.datos[e[0]] || "—" }));
       const payload = {
-        placa: v.placa || "", datos: v.datos, chk: v.chk, sino: v.sino, ai: v.ai,
+        id: v.id || "", placa: v.placa || "", datos: v.datos, chk: v.chk, sino: v.sino, ai: v.ai,
         operar: v.operar, autoriz: v.autoriz, mantFecha: v.mantFecha, mantDoc: v.mantDoc,
         obs: v.obs.filter(x => x && x.trim()), med: v.med.filter(m => m && (m.medida || m.plazo || m.resp)),
-        firmas: v.firmas, fotos, operario: state.operario, fecha: new Date().toLocaleDateString("es-PE"),
+        firmas: { f1: v.firmas.f1 || "" }, fotos, operario: state.operario, fecha: new Date().toLocaleDateString("es-PE"),
         hora: new Date().toLocaleTimeString("es-PE"),
         secciones, datosLbl,
         operarTxt: v.operar === "op" ? "OPERATIVO" : v.operar === "no" ? "NO OPERATIVO" : "—",
@@ -5767,10 +5877,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       };
       const r = await rdApi("veh_guardar", payload);
       if (!r || !r.ok) throw new Error((r && r.msg) || "No se pudo guardar");
-      msg.innerHTML = `<span style="color:#16A34A">✓ Guardado. ${r.correo ? "Correo enviado a " + escA(r.correo) : "PDF generado"}.</span>`;
-      toast("Verificación guardada ✅");
-      setTimeout(() => { state.veh = null; abrirModulo(""); }, 1600);
-    } catch (e) { btn.disabled = false; btn.textContent = "Guardar y generar PDF"; msg.innerHTML = `<span style="color:#DC2626">${escA(e.message || e)}</span>`; }
+      msg.innerHTML = `<span style="color:#16A34A">✓ Guardado. Queda pendiente de la firma del supervisor (etapa 2).</span>`;
+      toast("Verificación guardada ✅ · pendiente de firma");
+      state.vehLista = null;
+      setTimeout(() => { state.veh = null; state.vehVista = "lista"; renderVehiculos(); }, 1400);
+    } catch (e) { btn.disabled = false; btn.textContent = txtBtn; msg.innerHTML = `<span style="color:#DC2626">${escA(e.message || e)}</span>`; }
   }
   function blobB64(blob) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(blob); }); }
   function vehEstilos() {
@@ -5813,6 +5924,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       .vh-guardar{position:fixed;bottom:0;left:0;right:0;max-width:460px;margin:0 auto;padding:10px 12px;background:#fff;border-top:1px solid var(--line,#E2E8F0);z-index:6}
       .vh-guardar button{width:100%;background:var(--brand,#0A4D8C);color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
       .vh-guardar button:disabled{opacity:.6}.vh-gmsg{font-size:12.5px;text-align:center;margin-top:6px}
+      .vh-nueva{width:100%;background:var(--brand,#0A4D8C);color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:800;cursor:pointer}
+      .vh-card{border:1px solid var(--line,#E2E8F0);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+      .vh-card.pend{border-color:#F3C77A;background:#FFFBF2}
+      .vh-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.vh-card-h b{font-size:15px}
+      .vh-est{font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px}.vh-est.pend{background:#FFE8B8;color:#7A4E00}.vh-est.ok{background:#E7F6EC;color:#15803D}
+      .vh-card-s{font-size:12px;color:#5B6B7B;margin-top:3px}
+      .vh-card-b{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+      .vh-btn-firmar{flex:1;background:#B45309;color:#fff;border:0;border-radius:10px;padding:10px;font-weight:800;cursor:pointer;font-size:13.5px}
+      .vh-btn-edit{background:#fff;border:1.5px solid var(--brand,#0A4D8C);color:var(--brand,#0A4D8C);border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;font-size:13px;text-decoration:none}
+      .vh-aviso{margin:12px;background:#FFF6E0;border:1px solid #F3C77A;color:#6B4A00;border-radius:12px;padding:10px 12px;font-size:12.5px}
+      .vh-res{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #EEF2F6;font-size:13.5px}.vh-res b{color:#5B6B7B;font-weight:700}.vh-res:last-child{border-bottom:0}
     </style>`;
   }
 
