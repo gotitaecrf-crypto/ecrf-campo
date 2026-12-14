@@ -5611,7 +5611,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         const k = progKey(u);
         if (!P.filas[k]) {
           const g = ((r.programacion && r.programacion.filas) || []).find(f => f.etiqueta === u.etiqueta || (u.placa && f.placa === u.placa) || (u.codigo && f.codigo === u.codigo));
-          P.filas[k] = g ? { sector: g.sector || "", centro: g.centro || "", distrito: g.distrito || "", localidad: g.localidad || "", direccion: g.direccion || "" } : { sector: "", centro: "", distrito: "", localidad: "", direccion: "" };
+          const items = g ? (Array.isArray(g.items) ? g.items : (g.sector || g.centro || g.distrito ? [g] : [])) : [];
+          P.filas[k] = { descanso: !!(g && g.descanso), items: items.length ? items.map(x => ({ sector: x.sector || "", centro: x.centro || "", distrito: x.distrito || "", localidad: x.localidad || "", direccion: x.direccion || "" })) : [progItemVacio()] };
         }
       });
       if (P.paso === 1 && !(r.sinAsignar || []).length && r.programacion && !P.tocado) P.paso = 1;   // siempre se entra por las emergencias
@@ -5619,6 +5620,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     progPintar();
   }
   const progKey = u => u.etiqueta || u.placa || u.codigo || u.unidad;
+  const progItemVacio = () => ({ sector: "", centro: "", distrito: "", localidad: "", direccion: "" });
+  const progItemVacioQ = x => !x.sector && !x.centro && !x.distrito && !x.localidad && !x.direccion;
+  // estado de una unidad: "descanso" | "lista" (≥1 lugar completo) | "vacia" (no sale en el PDF) | "falta" (lugar a medias)
+  function progEstadoU(f) {
+    if (f.descanso) return "descanso";
+    const con = f.items.filter(x => !progItemVacioQ(x));
+    if (!con.length) return "vacia";
+    return con.some(x => !x.sector || !x.centro || !x.distrito) ? "falta" : "lista";
+  }
   function progUnidadTxt(u) { return `${escA(u.unidad || "")}${u.placa ? " (" + escA(u.placa) + ")" : ""}`; }
   function progEsUnidad(etq, u) {
     const e = String(etq || "").toUpperCase(); if (!e) return false;
@@ -5657,35 +5667,43 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const distritos = Array.from(new Set((NIS_DB || []).map(r => r.distrito).filter(Boolean))).sort();
       box.innerHTML = `${pasos}
         <div class="card p-3 m-3"><div class="font-extrabold mb-1" style="color:var(--brand-dark)">DETECCIÓN DE FUGAS NO VISIBLES (PROGRAMACIÓN)</div>
-          <div class="text-xs mb-2" style="color:var(--ink-soft)">Sector, centro de servicio y distrito son obligatorios para las ${unidades.length} unidades; localidad y dirección son opcionales. Al escribir el sector se completan solos el centro y el distrito (puedes corregirlos).</div>
+          <div class="text-xs mb-2" style="color:var(--ink-soft)">Sector, centro de servicio y distrito son obligatorios para las ${unidades.length} unidades; localidad y dirección son opcionales. Si una unidad va a más de un sector, sepáralos con coma (343, 345). Al escribir el sector se completan solos el centro y el distrito (puedes corregirlos).</div>
           <datalist id="pgCentros">${centros.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
           <datalist id="pgDistritos">${distritos.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
-          ${unidades.map(u => { const k = progKey(u), f = P.filas[k]; const falta = !f.sector || !f.centro || !f.distrito;
-            return `<div class="pg-u ${falta ? "falta" : "lista"}" data-k="${escA(k)}"><div class="pg-u-h"><b>${progUnidadTxt(u)}</b><span>${escA(u.tecnico || "sin técnico")}</span></div>
-              <div class="pg-grid">
-                <label>Sector *<input class="pgIn" data-k="${escA(k)}" data-c="sector" inputmode="numeric" value="${escA(f.sector)}" placeholder="Ej. 343"></label>
-                <label>Centro de servicio *<input class="pgIn" data-k="${escA(k)}" data-c="centro" list="pgCentros" value="${escA(f.centro)}" placeholder="Ej. Comas"></label>
-                <label>Distrito *<input class="pgIn" data-k="${escA(k)}" data-c="distrito" list="pgDistritos" value="${escA(f.distrito)}" placeholder="Ej. Comas"></label>
-                <label>Localidad<input class="pgIn" data-k="${escA(k)}" data-c="localidad" value="${escA(f.localidad)}" placeholder="Ej. P.J. El Carmen"></label>
-                <label class="pg-w">Dirección<input class="pgIn" data-k="${escA(k)}" data-c="direccion" value="${escA(f.direccion)}" placeholder="Opcional"></label>
-              </div></div>`; }).join("")}
+          ${unidades.map(u => { const k = progKey(u), f = P.filas[k], est = progEstadoU(f);
+            const fila = (x, j) => `<div class="pg-lugar" data-j="${j}"><div class="pg-grid">
+                <label>Sector *<input class="pgIn" data-k="${escA(k)}" data-j="${j}" data-c="sector" inputmode="numeric" value="${escA(x.sector)}" placeholder="Ej. 343"></label>
+                <label>Centro de servicio *<input class="pgIn" data-k="${escA(k)}" data-j="${j}" data-c="centro" list="pgCentros" value="${escA(x.centro)}" placeholder="Ej. Comas"></label>
+                <label>Distrito *<input class="pgIn" data-k="${escA(k)}" data-j="${j}" data-c="distrito" list="pgDistritos" value="${escA(x.distrito)}" placeholder="Ej. Comas"></label>
+                <label>Localidad<input class="pgIn" data-k="${escA(k)}" data-j="${j}" data-c="localidad" value="${escA(x.localidad)}" placeholder="Ej. P.J. El Carmen"></label>
+                <label class="pg-w">Dirección<input class="pgIn" data-k="${escA(k)}" data-j="${j}" data-c="direccion" value="${escA(x.direccion)}" placeholder="Opcional"></label>
+              </div>${f.items.length > 1 ? `<button class="pg-quitar" data-k="${escA(k)}" data-j="${j}">✕ Quitar este sector</button>` : ""}</div>`;
+            return `<div class="pg-u ${est}" data-k="${escA(k)}"><div class="pg-u-h"><b>${progUnidadTxt(u)}</b><span>${escA(u.tecnico || "sin técnico")}</span></div>
+              <div class="pg-est">${est === "descanso" ? "😴 Descanso compensatorio: saldrá así en el PDF" : est === "lista" ? "✓ Programada (" + f.items.filter(x => !progItemVacioQ(x)).length + " sector" + (f.items.filter(x => !progItemVacioQ(x)).length > 1 ? "es" : "") + ")" : est === "falta" ? "⚠ Falta sector, centro o distrito" : "Sin datos: no saldrá en el PDF"}</div>
+              ${f.descanso ? "" : `<div class="pg-items">${f.items.map(fila).join("")}</div><button class="pg-mas" data-k="${escA(k)}">＋ Agregar otro sector</button>`}
+              <label class="pg-desc"><input type="checkbox" class="pgDesc" data-k="${escA(k)}" ${f.descanso ? "checked" : ""}> Descanso compensatorio</label>
+            </div>`; }).join("")}
         </div>
         <div class="p-3 flex gap-2"><button id="progAtras" class="btn-ghost" style="min-height:52px">‹ Emergencias</button>
           <button id="progGuardar" class="btn-primary flex-1" style="min-height:52px" ${progCompleta() ? "" : "disabled"}>${P.guardando ? "Generando PDF…" : "Guardar y generar PDF"}</button></div>
         <div id="progMsg" class="text-sm text-center px-3 pb-4" style="color:var(--danger)">${escA(P.msg || "")}</div>`;
       box.querySelectorAll(".pgIn").forEach(inp => {
         inp.oninput = () => {
-          const f = P.filas[inp.dataset.k]; f[inp.dataset.c] = inp.value; P.tocado = true;
+          const F = P.filas[inp.dataset.k], f = F.items[+inp.dataset.j]; f[inp.dataset.c] = inp.value; P.tocado = true;
           if (inp.dataset.c === "sector") {
             const m = (D.sectores || {})[inp.value.trim()];
-            if (m) { const card = inp.closest(".pg-u");
-              if (!f.centro || f._autoC) { f.centro = m.centro || ""; f._autoC = true; card.querySelector('[data-c="centro"]').value = f.centro; }
-              if (!f.distrito || f._autoD) { f.distrito = m.distrito || ""; f._autoD = true; card.querySelector('[data-c="distrito"]').value = f.distrito; } }
+            if (m) { const lug = inp.closest(".pg-lugar");
+              if (!f.centro || f._autoC) { f.centro = m.centro || ""; f._autoC = true; lug.querySelector('[data-c="centro"]').value = f.centro; }
+              if (!f.distrito || f._autoD) { f.distrito = m.distrito || ""; f._autoD = true; lug.querySelector('[data-c="distrito"]').value = f.distrito; } }
           } else if (inp.dataset.c === "centro") f._autoC = false; else if (inp.dataset.c === "distrito") f._autoD = false;
-          const card = inp.closest(".pg-u"), falta = !f.sector || !f.centro || !f.distrito; card.classList.toggle("falta", falta); card.classList.toggle("lista", !falta);
+          const card = inp.closest(".pg-u"), est = progEstadoU(F); card.className = "pg-u " + est;
+          card.querySelector(".pg-est").textContent = est === "lista" ? "✓ Programada" : est === "falta" ? "⚠ Falta sector, centro o distrito" : "Sin datos: no saldrá en el PDF";
           document.getElementById("progGuardar").disabled = !progCompleta();
         };
       });
+      box.querySelectorAll(".pg-mas").forEach(b => b.onclick = () => { P.filas[b.dataset.k].items.push(progItemVacio()); P.tocado = true; progPintar(); });
+      box.querySelectorAll(".pg-quitar").forEach(b => b.onclick = () => { P.filas[b.dataset.k].items.splice(+b.dataset.j, 1); P.tocado = true; progPintar(); });
+      box.querySelectorAll(".pgDesc").forEach(c => c.onchange = () => { const F = P.filas[c.dataset.k]; F.descanso = c.checked; if (!F.items.length) F.items = [progItemVacio()]; P.tocado = true; progPintar(); });
       document.getElementById("progAtras").onclick = () => { P.paso = 1; progPintar(); window.scrollTo(0, 0); };
       document.getElementById("progGuardar").onclick = progGuardar;
       return;
@@ -5696,7 +5714,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="card p-4 m-3 text-center">
         <div style="width:56px;height:56px;border-radius:50%;background:#DDF3E7;color:#12813F;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:4px auto 10px">✓</div>
         <div style="font-size:20px;font-weight:800;color:var(--brand-dark)">Programación del ${escA(R.fecha || D.fecha)} generada</div>
-        <div class="text-sm mt-1" style="color:var(--ink-soft)">${unidades.length} unidades programadas · ${R.nEmergencias || 0} emergencias asignadas.${R.correo ? " PDF enviado a <b>" + escA(R.correo) + "</b>." : ""}</div>
+        <div class="text-sm mt-1" style="color:var(--ink-soft)">${unidades.filter(u => ["lista", "descanso"].includes(progEstadoU(P.filas[progKey(u)]))).length} unidades en el PDF · ${R.nEmergencias || 0} emergencias asignadas.${R.correo ? " PDF enviado a <b>" + escA(R.correo) + "</b>." : ""}</div>
         ${R.enlace ? `<a class="btn-primary w-full mt-3" style="display:block;text-align:center;text-decoration:none;min-height:50px;line-height:50px" href="${escA(R.enlace)}" target="_blank" rel="noopener">📄 Ver PDF</a>` : ""}
         <div class="flex gap-2 mt-3"><button id="progEditar" class="btn-ghost w-full">✏️ Editar la programación</button><button id="progSalir" class="btn-ghost w-full">Inicio</button></div>
       </div>`;
@@ -5710,14 +5728,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function progCompleta() {
     const P = state.prog, D = P.datos; if (!D) return false;
-    return (D.unidades || []).length > 0 && D.unidades.every(u => { const f = P.filas[progKey(u)] || {}; return f.sector && f.centro && f.distrito; });
+    const ests = (D.unidades || []).map(u => progEstadoU(P.filas[progKey(u)] || { items: [] }));
+    return ests.length > 0 && !ests.includes("falta") && ests.some(e => e === "lista" || e === "descanso");
   }
   async function progGuardar() {
     const P = state.prog, D = P.datos; if (P.guardando || !progCompleta()) return;
     if (!enLinea()) { P.msg = "Necesitas internet para generar el PDF."; progPintar(); return; }
     P.guardando = true; P.msg = ""; progPintar();
     try {
-      const filas = D.unidades.map(u => { const f = P.filas[progKey(u)]; return { etiqueta: u.etiqueta, codigo: u.codigo, placa: u.placa, sector: f.sector.trim(), centro: f.centro.trim(), distrito: f.distrito.trim(), localidad: (f.localidad || "").trim(), direccion: (f.direccion || "").trim() }; });
+      const filas = D.unidades.map(u => { const f = P.filas[progKey(u)]; return { etiqueta: u.etiqueta, codigo: u.codigo, placa: u.placa, descanso: !!f.descanso,
+        items: f.descanso ? [] : f.items.filter(x => !progItemVacioQ(x)).map(x => ({ sector: x.sector.trim(), centro: x.centro.trim(), distrito: x.distrito.trim(), localidad: (x.localidad || "").trim(), direccion: (x.direccion || "").trim() })) }; });
       const r = await rdApi("prog_guardar", { filas });
       P.resultado = r; P.paso = 3;
       D.programacion = { filas, enlace: r.enlace, actualizadoEn: r.actualizadoEn };
@@ -5737,7 +5757,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       .pg-sa{background:#fff;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px;color:var(--ink)}
       .pg-ok{margin:12px;background:#DDF3E7;border:1.5px solid #9AD6B2;color:#12613B;border-radius:14px;padding:12px;font-size:13.5px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
       .pg-u{border:1.5px solid var(--line,#E2E8F0);border-radius:12px;padding:10px;margin-bottom:10px;background:#fff}
-      .pg-u.falta{border-color:#F3C77A;background:#FFFBF2}.pg-u.lista{border-color:#9AD6B2}
+      .pg-u.falta{border-color:#F3C77A;background:#FFFBF2}.pg-u.lista{border-color:#9AD6B2}.pg-u.descanso{border-color:#B6C2CF;background:#F3F5F7}
+      .pg-est{font-size:12px;font-weight:700;color:#5B6B7B;margin:-2px 0 8px}.pg-u.lista .pg-est{color:#12813F}.pg-u.falta .pg-est{color:#8E2019}
+      .pg-lugar{border-top:1px dashed var(--line,#E2E8F0);padding-top:8px;margin-top:8px}.pg-lugar:first-child{border-top:0;padding-top:0;margin-top:0}
+      .pg-quitar{background:none;border:0;color:#8E2019;font-size:12px;font-weight:700;padding:6px 0;cursor:pointer}
+      .pg-mas{width:100%;border:1.5px dashed var(--brand,#0A4D8C);color:var(--brand,#0A4D8C);background:#F2F7FC;border-radius:10px;padding:9px;font-weight:700;cursor:pointer;margin-top:8px}
+      .pg-desc{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;font-weight:700;color:var(--ink)}.pg-desc input{width:20px;height:20px}
       .pg-u-h{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}.pg-u-h b{font-size:15px;color:var(--brand-dark)}.pg-u-h span{font-size:12px;color:#5B6B7B}
       .pg-em{border-top:1px solid #EEF2F6;padding:7px 0;font-size:13.5px}.pg-em:first-of-type{border-top:0}.pg-vacio{font-size:12.5px;color:#9AA7B4;padding:4px 0}
       .pg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pg-grid label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#5B6B7B}
