@@ -2651,10 +2651,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     };
     const para = d.para.map(x => x.c).filter(Boolean).join(",");
     const cc = (d.cc || []).map(x => x.c).filter(Boolean).join(",");
-    const q = (cc ? "cc=" + encodeURIComponent(cc) + "&" : "") + "subject=" + encodeURIComponent(correoTxt(cfg.asunto, datos)) + "&body=" + encodeURIComponent(correoTxt(cfg.cuerpo, datos));
-    const mailto = "mailto:" + encodeURIComponent(para) + "?" + q;
-    const url = app === "gmail" ? "googlegmail:///co?to=" + encodeURIComponent(para) + "&" + q
-              : app === "outlook" ? "ms-outlook://compose?to=" + encodeURIComponent(para) + "&" + q
+    const sb = "subject=" + encodeURIComponent(correoTxt(cfg.asunto, datos)) + "&body=" + encodeURIComponent(correoTxt(cfg.cuerpo, datos));
+    const mailto = "mailto:" + encodeURIComponent(para) + "?" + (cc ? "cc=" + encodeURIComponent(cc) + "&" : "") + sb;
+    // Gmail y Outlook esperan los correos sin codificar; Outlook los separa con «;»
+    const sc = para.split(",").join(";"), scc = cc.split(",").join(";");
+    const url = app === "gmail" ? "googlegmail:///co?to=" + para + (cc ? "&cc=" + cc : "") + "&" + sb
+              : app === "outlook" ? "ms-outlook://compose?to=" + sc + (scc ? "&cc=" + scc : "") + "&" + sb
               : mailto;
     if (!para) toast("No hay destinatarios para « " + (CORREO_CENTROS[d.cod] || reg.ccss || "ese centro") + " / " + (tipo === "Conexión" ? "Comercial" : "EOMR") + " ». Se abrirá el correo para escribirlos.", true);
     try {
