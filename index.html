@@ -2531,7 +2531,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <button id="btnEnviarCorreo" class="btn-primary w-full" style="min-height:54px;font-size:16px;background:#8E2019" ${subiendo || !cfg ? "disabled" : ""}>
           ${subiendo ? "⏳ Subiendo fotos… (el botón se activa al terminar)" : "✉️ Enviar correo"}
         </button>
-        <div class="text-xs mt-1" style="color:var(--ink-soft)">Se abre Outlook o Gmail con los destinatarios, el asunto y el texto ya puestos; las fotos van como enlaces.</div>
+        <div class="text-xs mt-1" style="color:var(--ink-soft)">Eliges Gmail, Outlook o el correo del teléfono; se abre con los destinatarios, el asunto y el texto ya puestos (las fotos van como enlaces).</div>
+        ${!subiendo && cfg ? `<button id="btnYaEnvie" class="btn-ghost w-full mt-2" style="border-color:#174EA6;color:#174EA6">✓ Ya lo envié (marcar como enviado)</button>` : ""}
         ${subiendo && !enLinea() ? `<div class="text-xs mt-2" style="color:#6B4A00">Sin internet: cuando tengas señal se suben las fotos y podrás enviarlo desde aquí o desde Hechos.</div>` : ""}`}
         <div class="flex gap-2 mt-3">
           <button id="btnOtroReg" class="btn-ghost w-full">↻ Nuevo registro</button>
@@ -2542,6 +2543,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.getElementById("btnOtroReg").onclick = () => { salir(); render(); };
     document.getElementById("btnVerHechos").onclick = () => { salir(); state.tab = "lista"; render(); };
     const be = document.getElementById("btnEnviarCorreo"); if (be) be.onclick = () => abrirCorreoFuga(ex.id);
+    const by = document.getElementById("btnYaEnvie"); if (by) by.onclick = () => confirmarCorreoEnviado(ex.id);
     if (subiendo) { clearTimeout(state._exTimer); state._exTimer = setTimeout(async () => { if (state.exitoCorreo && state.exitoCorreo.id === ex.id) { await loadRegistros(); if (state.tab === "nuevo") render(); } }, 2500); }
   }
   // Envía el correo desde el servidor (fotos adjuntas) y marca «Correo enviado»
@@ -2608,9 +2610,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const r = regActual(id);
     if (!r || r.local || r.editPendiente) { toast("Las fotos aún se están subiendo. Espera un momento.", true); return; }
     if (!cfgCorreo()) { toast("Aún no hay plantilla de correo configurada (Panel → Plantilla correo)", true); return; }
-    correoFuga(r);
-    marcarCorreoEnviado(r, null);
-    setTimeout(render, 800);
+    elegirAppCorreo(r);
+  }
+  // El operario confirma que ya lo envió (el celular no avisa a la app)
+  function confirmarCorreoEnviado(id) {
+    const r = regActual(id); if (!r) return;
+    marcarCorreoEnviado(r, null); toast("Marcado como enviado ✓"); render();
   }
   // ---- Control de «correo enviado» de fugas No Reparada ----
   function esCorreoEnviado(r) {
@@ -2628,7 +2633,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return `<span class="badge" style="background:#FBE0DD;color:#8E2019">✉ Correo pendiente</span>`;
   }
   // Arma y abre el correo (Outlook) de una fuga No Reparada a partir de un registro YA guardado y subido
-  function correoFuga(reg) {
+  function correoFuga(reg, app) {
     const cfg = cfgCorreo();
     if (!cfg) { toast("Aún no hay plantilla de correo configurada (Panel → Plantilla correo)", true); return; }
     const tipo = reg.tipoFuga || "Red";
@@ -2646,10 +2651,36 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     };
     const para = d.para.map(x => x.c).filter(Boolean).join(",");
     const cc = (d.cc || []).map(x => x.c).filter(Boolean).join(",");
-    const url = "mailto:" + encodeURIComponent(para) + "?" + (cc ? "cc=" + encodeURIComponent(cc) + "&" : "") +
-      "subject=" + encodeURIComponent(correoTxt(cfg.asunto, datos)) + "&body=" + encodeURIComponent(correoTxt(cfg.cuerpo, datos));
+    const q = (cc ? "cc=" + encodeURIComponent(cc) + "&" : "") + "subject=" + encodeURIComponent(correoTxt(cfg.asunto, datos)) + "&body=" + encodeURIComponent(correoTxt(cfg.cuerpo, datos));
+    const mailto = "mailto:" + encodeURIComponent(para) + "?" + q;
+    const url = app === "gmail" ? "googlegmail:///co?to=" + encodeURIComponent(para) + "&" + q
+              : app === "outlook" ? "ms-outlook://compose?to=" + encodeURIComponent(para) + "&" + q
+              : mailto;
     if (!para) toast("No hay destinatarios para « " + (CORREO_CENTROS[d.cod] || reg.ccss || "ese centro") + " / " + (tipo === "Conexión" ? "Comercial" : "EOMR") + " ». Se abrirá el correo para escribirlos.", true);
-    try { window.location.href = url; } catch (x) { toast("No se pudo abrir la app de correo", true); }
+    try {
+      window.location.href = url;
+      // Si la app elegida no está instalada, la página sigue visible: se abre el correo del teléfono
+      if (url !== mailto) setTimeout(() => { if (document.visibilityState === "visible" && !document.hidden) { toast("No se encontró la app " + (app === "gmail" ? "Gmail" : "Outlook") + ": se abre el correo del teléfono"); window.location.href = mailto; } }, 1800);
+    } catch (x) { toast("No se pudo abrir la app de correo", true); }
+  }
+  // Menú para elegir con qué app se envía (Gmail / Outlook / correo del teléfono)
+  function elegirAppCorreo(reg) {
+    document.querySelectorAll(".appCorreoOvl").forEach(e => e.remove());
+    const ov = document.createElement("div"); ov.className = "appCorreoOvl";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    const op = (k, ico, t, sub) => `<button class="appCorreoOp" data-app="${k}" style="display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:#fff;font-size:16px;font-weight:700;color:var(--ink);text-align:left"><span style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;background:${ico[1]};color:#fff">${ico[0]}</span><span>${t}<div style="font-size:12px;font-weight:500;color:var(--ink-soft)">${sub}</div></span></button>`;
+    ov.innerHTML = `<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:520px;overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0)">
+        <div style="padding:14px 16px 6px;font-weight:800;color:var(--brand-dark)">Enviar correo con…</div>
+        <div style="padding:0 16px 10px;font-size:12px;color:var(--ink-soft)">Se abre con los destinatarios, el asunto y el texto ya puestos.</div>
+        ${op("gmail", ["M", "#D93025"], "Gmail", "App de Gmail")}
+        ${op("outlook", ["O", "#0F6CBD"], "Outlook", "App de Outlook")}
+        ${op("mail", ["✉", "#5F6368"], "Correo del teléfono", "Mail u otra app predeterminada")}
+        <button class="appCorreoCancel" style="width:100%;padding:14px;border:0;background:#F3F5F7;font-size:15px;font-weight:700;color:var(--ink-soft)">Cancelar</button>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
+    ov.querySelector(".appCorreoCancel").onclick = () => ov.remove();
+    ov.querySelectorAll(".appCorreoOp").forEach(b => b.onclick = () => { ov.remove(); correoFuga(reg, b.dataset.app); });
   }
 
   function renderNuevo() {
@@ -2959,7 +2990,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (esCorreoEnviado(r)) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado</div>`;
     if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El correo se podrá enviar apenas suban las fotos (ahora están por subir).</div>`;
     const equipo = r.tipoFuga === "Conexión" ? "Comercial" : r.tipoFuga === "Red" ? "EOMR" : "";
-    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019">✉️ Enviar correo${equipo ? " al equipo " + equipo : ""}</button>`;
+    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019">✉️ Enviar correo${equipo ? " al equipo " + equipo : ""}</button>
+      <button class="regYaEnvie btn-ghost w-full mt-2" data-id="${escA(r.id)}" style="border-color:#174EA6;color:#174EA6">✓ Ya lo envié (marcar como enviado)</button>`;
   }
   function renderLista() {
     const c = document.getElementById("tabContent");
@@ -3024,6 +3056,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const r = state.registros.find(x => x.id === b.dataset.id); if (r) abrirVisor(fotosDe(r), Number(b.dataset.i));
     });
     document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => abrirCorreoFuga(b.dataset.id));
+    document.querySelectorAll(".regYaEnvie").forEach(b => b.onclick = () => confirmarCorreoEnviado(b.dataset.id));
     document.querySelectorAll(".regEditar").forEach(b => b.onclick = async () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
       (state.edFotos || []).forEach(f => f.tipo !== "asset" && URL.revokeObjectURL(f.url));
