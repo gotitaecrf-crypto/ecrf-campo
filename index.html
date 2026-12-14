@@ -2532,6 +2532,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           ${state.enviandoCorreo ? "Enviando…" : subiendo ? "⏳ Subiendo fotos… (el botón se activa al terminar)" : "✉️ Enviar correo (fotos + texto)"}
         </button>
         ${subiendo && !enLinea() ? `<div class="text-xs mt-2" style="color:#6B4A00">Sin internet: cuando tengas señal se suben las fotos y podrás enviarlo desde aquí o desde Hechos.</div>` : ""}`}
+        ${cfg ? `<button id="btnCompartirCorreo" class="btn-primary w-full mt-2" style="min-height:54px;font-size:16px;background:#0B57D0" ${state.compartiendoCorreo ? "disabled" : ""}>${state.compartiendoCorreo ? "Preparando fotos…" : "📤 Compartir por Outlook / Gmail"}</button>
+        <div class="text-xs mt-1" style="color:var(--ink-soft)">Abre el menú de tu celular con las fotos y el texto ya cargados; tú eliges la app y envías.</div>` : ""}
         <div class="flex gap-2 mt-3">
           <button id="btnOtroReg" class="btn-ghost w-full">↻ Nuevo registro</button>
           <button id="btnVerHechos" class="btn-ghost w-full">Ver en Hechos</button>
@@ -2541,6 +2543,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.getElementById("btnOtroReg").onclick = () => { salir(); render(); };
     document.getElementById("btnVerHechos").onclick = () => { salir(); state.tab = "lista"; render(); };
     const be = document.getElementById("btnEnviarCorreo"); if (be) be.onclick = () => enviarCorreoFuga(ex.id);
+    const bc = document.getElementById("btnCompartirCorreo"); if (bc) bc.onclick = () => compartirCorreoFuga(ex.id);
     if (subiendo) { clearTimeout(state._exTimer); state._exTimer = setTimeout(async () => { if (state.exitoCorreo && state.exitoCorreo.id === ex.id) { await loadRegistros(); if (state.tab === "nuevo") render(); } }, 2500); }
   }
   // Envía el correo desde el servidor (fotos adjuntas) y marca «Correo enviado»
@@ -2556,6 +2559,51 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     } catch (e) { toast(msgError(e), true); }
     state.enviandoCorreo = false;
     await loadRegistros(); render();
+  }
+  // Abre el menú «Compartir» del celular (Outlook, Gmail, WhatsApp…) con las fotos y el texto del correo ya cargados
+  async function compartirCorreoFuga(id) {
+    if (state.compartiendoCorreo) return;
+    const r = regActual(id) || (state.exitoCorreo && state.exitoCorreo.id === id ? { ...state.exitoCorreo.datos, id, local: true } : null);
+    if (!r) { toast("No se encontró el registro", true); return; }
+    const cfg = cfgCorreo();
+    if (!cfg) { toast("Aún no hay plantilla de correo configurada (Panel → Plantilla correo)", true); return; }
+    state.compartiendoCorreo = true;
+    const btns = () => Array.from(document.querySelectorAll('#btnCompartirCorreo, .regCompartir[data-id="' + String(id).replace(/"/g, "") + '"]'));
+    btns().forEach(bt => { bt.disabled = true; bt.textContent = "Preparando fotos…"; });
+    try {
+      // 1) Fotos: primero las locales (recién tomadas), si no, las ya subidas a Drive
+      let blobs = [];
+      if (r.fotosBlobs && r.fotosBlobs.length) blobs = r.fotosBlobs.slice();
+      else if (state.exitoCorreo && state.exitoCorreo.id === id && (state.exitoCorreo.previews || []).length) {
+        for (const u of state.exitoCorreo.previews) { try { blobs.push(await (await fetch(u)).blob()); } catch (e) {} }
+      } else if ((r.fotos || []).length && enLinea()) {
+        for (const fid of r.fotos) { try { const rs = await fetch(fotoUrlGrande(fid)); if (rs.ok) blobs.push(await rs.blob()); } catch (e) {} }
+      }
+      const files = blobs.map((b, i) => new File([b], "fuga_" + (r.nis || id) + "_" + (i + 1) + ".jpg", { type: "image/jpeg" }));
+      // 2) Texto: asunto + cuerpo de la misma plantilla del correo
+      const datos = datosCorreoDe(r);
+      if (files.length) datos.fotos = "(fotos adjuntas)";
+      else if ((r.fotos || []).length) datos.fotos = r.fotos.map(x => "https://drive.google.com/file/d/" + x + "/view").join("\n");
+      const asunto = correoTxt(cfg.asunto, datos), cuerpo = correoTxt(cfg.cuerpo, datos);
+      const d = destinatariosFuga(r.ccss, r.tipoFuga || "Red");
+      const dest = d.para.map(x => x.c).filter(Boolean);
+      const text = asunto + "\n\n" + cuerpo + (dest.length ? "\n\nPara: " + dest.join(", ") : "");
+      if (navigator.share) {
+        try {
+          if (files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: asunto, text });
+          else { await navigator.share({ title: asunto, text }); if ((r.fotos || []).length || files.length) toast("Tu celular no permite adjuntar fotos desde aquí: se compartió el texto con los enlaces de las fotos."); }
+          if (dest.length) toast("Destinatarios: " + dest.join(", ") + " (cópialos si la app no los puso)");
+          return;
+        } catch (e) { if (e && e.name === "AbortError") return; }
+      }
+      // Sin menú de compartir (PC): se abre el correo con destinatarios y texto; las fotos se descargan para adjuntarlas
+      files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+      correoFuga(r);
+      if (files.length) toast("Se abrió tu correo. Las fotos se descargaron: adjúntalas antes de enviar.");
+    } finally {
+      state.compartiendoCorreo = false;
+      btns().forEach(b2 => { b2.disabled = false; b2.textContent = "📤 Compartir por Outlook / Gmail"; });
+    }
   }
   // ---- Control de «correo enviado» de fugas No Reparada ----
   function esCorreoEnviado(r) {
@@ -2902,9 +2950,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   // Botón «Enviar correo» de una fuga No Reparada en la lista Hechos
   function botonCorreoReg(r) {
     if (esCorreoEnviado(r)) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado${(r.correoPara || []).length ? " a " + escA(r.correoPara.join(", ")) : ""}</div>`;
-    if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El correo se podrá enviar apenas suban las fotos (ahora están por subir).</div>`;
+    const comp = `<button class="regCompartir btn-ghost w-full mt-2" data-id="${escA(r.id)}" style="border-color:#0B57D0;color:#0B57D0" ${state.compartiendoCorreo ? "disabled" : ""}>📤 Compartir por Outlook / Gmail</button>`;
+    if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El envío automático se podrá hacer apenas suban las fotos (ahora están por subir).</div>${comp}`;
     const equipo = r.tipoFuga === "Conexión" ? "Comercial" : r.tipoFuga === "Red" ? "EOMR" : "";
-    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019" ${state.enviandoCorreo ? "disabled" : ""}>${state.enviandoCorreo ? "Enviando…" : "✉️ Enviar correo" + (equipo ? " al equipo " + equipo : "") + " (fotos + texto)"}</button>`;
+    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019" ${state.enviandoCorreo ? "disabled" : ""}>${state.enviandoCorreo ? "Enviando…" : "✉️ Enviar correo" + (equipo ? " al equipo " + equipo : "") + " (fotos + texto)"}</button>${comp}`;
   }
   function renderLista() {
     const c = document.getElementById("tabContent");
@@ -2969,6 +3018,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const r = state.registros.find(x => x.id === b.dataset.id); if (r) abrirVisor(fotosDe(r), Number(b.dataset.i));
     });
     document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => enviarCorreoFuga(b.dataset.id));
+    document.querySelectorAll(".regCompartir").forEach(b => b.onclick = () => compartirCorreoFuga(b.dataset.id));
     document.querySelectorAll(".regEditar").forEach(b => b.onclick = async () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
       (state.edFotos || []).forEach(f => f.tipo !== "asset" && URL.revokeObjectURL(f.url));
