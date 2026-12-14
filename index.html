@@ -1928,7 +1928,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (state.pendienteId) await borrarPendiente(state.pendienteId);
       toast(state.syncMode === "cloud" && !enLinea() ? "Guardado en el celular. Se subirá cuando haya internet" : "Registro guardado ✅");
       resetForm();
-      if (enviarCorreo) { state.correoAuto = reg.id; state.tab = "lista"; }   // ir a «Hechos» a enviar el correo de la fuga no reparada
+      if (enviarCorreo) {   // fuga No Reparada: pantalla de éxito con el correo listo (fotos + texto) y su botón de envío
+        state.exitoCorreo = { id: reg.id, previews: reg.fotosBlobs.map(bl => URL.createObjectURL(bl)), datos: { ...base }, t: Date.now() };   // URL propias: se liberan al salir de la pantalla
+      }
       await loadRegistros();
       sincronizar();
     } catch (e) {
@@ -2269,7 +2271,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.querySelectorAll(".tab-btn").forEach(t => t.onclick = () => { state.tab = t.dataset.tab; render(); });
     pintarEstadoSync();
 
-    if (state.tab === "nuevo") renderNuevo();
+    if (state.tab === "nuevo") { if (state.exitoCorreo && state.form === "GPFO0405") renderExitoCorreo(); else renderNuevo(); }
     else if (state.tab === "ruta") renderRuta();
     else renderLista();
   }
@@ -2459,7 +2461,36 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return `<div style="margin-top:12px;padding:12px;border:1.5px dashed var(--danger);border-radius:12px;background:#FFF6F5">
         <div class="font-semibold mb-1" style="color:#8E2019">Fuga no reparada</div>
         ${msg}
-        <div class="text-xs mt-2" style="color:var(--ink-soft)">Al guardar se preparará el correo: toca «Enviar correo» en el registro para abrir Outlook con las fotos como enlaces.</div>
+        <div class="text-xs mt-2" style="color:var(--ink-soft)">Al guardar verás el correo listo (fotos + texto) para enviarlo con un botón. Queda el control «✉ Correo enviado» en Hechos.</div>
+      </div>
+      ${vistaPreviaCorreo()}`;
+  }
+  // Datos del correo a partir del formulario actual (vista previa) o de un registro guardado
+  function datosCorreoDe(src) {
+    const dmyL = f => { const p = String(f || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : (f || ""); };
+    const cod = centroCod(src.ccss);
+    return {
+      nis: src.nis || "", codigoSgio: src.codigoSgio || "", centro: CORREO_CENTROS[cod] || src.ccss || "",
+      direccion: [src.direccion, src.urb].filter(Boolean).join(" - "), distrito: src.distrito || "", sector: src.sector || "",
+      ubicacion: src.ubicacion || "", caudal: src.caudal != null && src.caudal !== "" ? src.caudal : "", fechaDeteccion: dmyL(src.fechaDeteccion),
+      fechaVerificacion: dmyL(src.fechaVerificacion || src.fecha), operario: src.operario || "",
+      mapa: (src.latNis && src.lonNis) ? ("https://www.google.com/maps?q=" + src.latNis + "," + src.lonNis) : (src.lat && src.lon ? "https://www.google.com/maps?q=" + src.lat + "," + src.lon : ""),
+      fotos: (src.fotos || []).length ? src.fotos.map(id => "https://drive.google.com/file/d/" + id + "/view").join("\n") : "(se adjuntan al enviar)"
+    };
+  }
+  function vistaPreviaCorreo() {
+    const cfg = cfgCorreo(); if (!cfg || !state.nisSel) return "";
+    const src = { ...state.nisSel, nis: state.nisSel.nis, codigoSgio: state.codigoSgio, ubicacion: state.ubicacion, caudal: state.caudal,
+      fechaDeteccion: state.fechaDeteccion, fechaVerificacion: state.fechaVerif, operario: state.operario, lat: state.coords && state.coords.lat, lon: state.coords && state.coords.lon };
+    const datos = datosCorreoDe(src), tipo = equipoFugaForm(), d = destinatariosFuga(state.nisSel.ccss, tipo);
+    const lista = arr => arr.length ? arr.map(x => escA(x.n ? x.n + " <" + x.c + ">" : x.c)).join(", ") : "<i>sin configurar</i>";
+    return `<div class="mt-3" style="border:1px solid #CFE9DA;border-radius:14px;background:#F6FBF8;padding:12px">
+        <div class="font-semibold text-sm mb-2" style="color:#12613B">✉️ Vista previa del correo</div>
+        <div class="text-xs mb-1"><b>Para:</b> ${lista(d.para)}</div>
+        <div class="text-xs mb-2"><b>CC:</b> ${lista(d.cc)}${correoOperario() ? ", " + escA(correoOperario()) : ""}</div>
+        <div class="text-xs mb-2"><b>Asunto:</b> ${escA(correoTxt(cfg.asunto, datos))}</div>
+        <pre style="white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.45;margin:0;color:var(--ink)">${escA(correoTxt(cfg.cuerpo, datos))}</pre>
+        <div class="text-xs mt-2" style="color:#12613B">✓ Las fotos con marca de agua van adjuntas en el mismo correo.</div>
       </div>`;
   }
   function eventos0405() {
@@ -2473,6 +2504,74 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   // Rellena los {campos} de la plantilla con los datos del registro
   function correoTxt(txt, d) { return String(txt || "").replace(/\{(\w+)\}/g, (m, k) => (d[k] != null ? String(d[k]) : "")); }
+  // ---- Pantalla «Registro guardado» de una fuga No Reparada: correo listo (fotos + texto) y botón de envío ----
+  function regActual(id) { return (state.registros || []).find(r => r.id === id) || null; }
+  function renderExitoCorreo() {
+    const ex = state.exitoCorreo, c = document.getElementById("tabContent");
+    const r = regActual(ex.id) || { ...ex.datos, id: ex.id, local: true };
+    const cfg = cfgCorreo(), datos = datosCorreoDe(r), d = destinatariosFuga(r.ccss, r.tipoFuga || "Red");
+    const subiendo = !!(r.local || r.editPendiente);                   // las fotos aún se están subiendo al servidor
+    const enviado = esCorreoEnviado(r);
+    const lista = arr => arr.length ? arr.map(x => escA(x.n ? x.n + " <" + x.c + ">" : x.c)).join(", ") : "<i>sin configurar</i>";
+    c.innerHTML = `
+      <div class="card p-4 mb-4 text-center">
+        <div style="width:56px;height:56px;border-radius:50%;background:#DDF3E7;color:#12813F;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:4px auto 10px">✓</div>
+        <div style="font-size:20px;font-weight:800;color:var(--brand-dark)">¡Registro guardado exitosamente!</div>
+        <div class="text-sm mt-1 mb-3" style="color:var(--ink-soft)">La fuga <b>No Reparada</b> del NIS <b>${escA(r.nis)}</b> quedó guardada${subiendo ? " y sus fotos se están subiendo" : " con sus fotos"}.</div>
+        <div class="text-left" style="background:#F6FBF8;border:1px solid #CFE9DA;border-radius:14px;padding:12px;margin-bottom:12px">
+          <div class="font-semibold text-sm mb-2 flex items-center gap-2" style="color:#12613B">✉️ Correo para el equipo ${escA(r.tipoFuga === "Conexión" ? "Comercial" : "EOMR")} <span style="margin-left:auto;font-size:11px;background:#DDF3E7;border-radius:6px;padding:2px 8px">Fotos + Texto</span></div>
+          ${ex.previews && ex.previews.length ? `<div class="flex gap-2 mb-2 overflow-x-auto">${ex.previews.map(u => `<img src="${u}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">`).join("")}
+            <div class="text-xs self-center" style="color:var(--ink-soft)">${ex.previews.length} foto(s) con marca de agua, adjuntas al correo</div></div>` : ""}
+          ${cfg ? `<div class="text-xs mb-1"><b>Para:</b> ${lista(d.para)}</div>
+          <div class="text-xs mb-2"><b>CC:</b> ${lista(d.cc)}${correoOperario() ? ", " + escA(correoOperario()) : ""}</div>
+          <div class="text-xs mb-2"><b>Asunto:</b> ${escA(correoTxt(cfg.asunto, datos))}</div>
+          <pre style="white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.45;margin:0;color:var(--ink);text-align:left">${escA(correoTxt(cfg.cuerpo, datos))}</pre>` : `<div class="text-sm" style="color:#8E2019">Aún no hay plantilla de correo configurada (Panel → Plantilla correo).</div>`}
+        </div>
+        ${enviado ? `<div class="p-3 rounded-xl text-sm font-semibold" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado${(r.correoPara || []).length ? " a " + escA(r.correoPara.join(", ")) : ""}</div>` : `
+        <button id="btnEnviarCorreo" class="btn-primary w-full" style="min-height:54px;font-size:16px;background:#8E2019" ${subiendo || state.enviandoCorreo || !cfg ? "disabled" : ""}>
+          ${state.enviandoCorreo ? "Enviando…" : subiendo ? "⏳ Subiendo fotos… (el botón se activa al terminar)" : "✉️ Enviar correo (fotos + texto)"}
+        </button>
+        ${subiendo && !enLinea() ? `<div class="text-xs mt-2" style="color:#6B4A00">Sin internet: cuando tengas señal se suben las fotos y podrás enviarlo desde aquí o desde Hechos.</div>` : ""}`}
+        <div class="flex gap-2 mt-3">
+          <button id="btnOtroReg" class="btn-ghost w-full">↻ Nuevo registro</button>
+          <button id="btnVerHechos" class="btn-ghost w-full">Ver en Hechos</button>
+        </div>
+      </div>`;
+    const salir = () => { (ex.previews || []).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); state.exitoCorreo = null; };
+    document.getElementById("btnOtroReg").onclick = () => { salir(); render(); };
+    document.getElementById("btnVerHechos").onclick = () => { salir(); state.tab = "lista"; render(); };
+    const be = document.getElementById("btnEnviarCorreo"); if (be) be.onclick = () => enviarCorreoFuga(ex.id);
+    if (subiendo) { clearTimeout(state._exTimer); state._exTimer = setTimeout(async () => { if (state.exitoCorreo && state.exitoCorreo.id === ex.id) { await loadRegistros(); if (state.tab === "nuevo") render(); } }, 2500); }
+  }
+  // Envía el correo desde el servidor (fotos adjuntas) y marca «Correo enviado»
+  async function enviarCorreoFuga(id) {
+    if (state.enviandoCorreo) return;
+    const r = regActual(id);
+    if (!r || r.local || r.editPendiente) { toast("Las fotos aún se están subiendo. Espera un momento.", true); return; }
+    state.enviandoCorreo = true; render();
+    try {
+      const res = await rdApi("correo_fuga", { id });
+      marcarCorreoEnviado(r, res);
+      toast(res.yaEnviado ? "Este correo ya se había enviado" : "Correo enviado ✓");
+    } catch (e) { toast(msgError(e), true); }
+    state.enviandoCorreo = false;
+    await loadRegistros(); render();
+  }
+  // ---- Control de «correo enviado» de fugas No Reparada ----
+  function esCorreoEnviado(r) {
+    if (r && r.correoEnviado) return true;
+    try { return !!(r && leerLS("gpfo_correo_enviado", {})[r.id]); } catch (e) { return false; }
+  }
+  function marcarCorreoEnviado(r, res) {
+    const set = leerLS("gpfo_correo_enviado", {}); set[r.id] = Date.now(); guardarLS("gpfo_correo_enviado", set);
+    r.correoEnviado = true; if (res && res.para) r.correoPara = res.para;
+    const cache = leerLS("gpfo_cache_registros", []); const i = cache.findIndex(x => x.id === r.id);
+    if (i >= 0) { cache[i] = { ...cache[i], correoEnviado: true, correoPara: r.correoPara || [] }; guardarLS("gpfo_cache_registros", cache); }
+  }
+  function badgeCorreo(r) {
+    if (esCorreoEnviado(r)) return `<span class="badge" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado</span>`;
+    return `<span class="badge" style="background:#FBE0DD;color:#8E2019">✉ Correo pendiente</span>`;
+  }
   // Arma y abre el correo (Outlook) de una fuga No Reparada a partir de un registro YA guardado y subido
   function correoFuga(reg) {
     const cfg = cfgCorreo();
@@ -2584,7 +2683,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       </div>
 
       <button id="btnGuardar" class="btn-primary w-full" ${(!validRecord() || state.saving) ? "disabled" : ""}>
-        ${state.saving ? "Guardando..." : (state.form === "GPFO0405" && state.situacion === "No Reparada" ? "Guardar registro y enviar correo" : "Guardar registro")}
+        ${state.saving ? "Guardando..." : (state.form === "GPFO0405" && state.situacion === "No Reparada" ? "Guardar registro y preparar correo" : "Guardar registro")}
       </button>
     `;
 
@@ -2802,10 +2901,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   // Botón «Enviar correo» de una fuga No Reparada en la lista Hechos
   function botonCorreoReg(r) {
+    if (esCorreoEnviado(r)) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado${(r.correoPara || []).length ? " a " + escA(r.correoPara.join(", ")) : ""}</div>`;
     if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El correo se podrá enviar apenas suban las fotos (ahora están por subir).</div>`;
-    const hi = state.correoAuto === r.id;
     const equipo = r.tipoFuga === "Conexión" ? "Comercial" : r.tipoFuga === "Red" ? "EOMR" : "";
-    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019${hi ? ";outline:3px solid #F2A900;outline-offset:2px" : ""}">✉️ Enviar correo${equipo ? " (" + equipo + ")" : ""}</button>`;
+    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019" ${state.enviandoCorreo ? "disabled" : ""}>${state.enviandoCorreo ? "Enviando…" : "✉️ Enviar correo" + (equipo ? " al equipo " + equipo : "") + " (fotos + texto)"}</button>`;
   }
   function renderLista() {
     const c = document.getElementById("tabContent");
@@ -2849,7 +2948,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         formDe(r) === "GPFO0405" ? `
         <div class="text-sm mt-2" style="color:var(--ink)">Código SGIO <b>${escA(r.codigoSgio)}</b> · ${escA(r.ubicacion)} · ${escA(r.caudal)} L/día</div>
         <div class="text-sm mt-1 flex items-center gap-2" style="color:var(--ink)">
-          <span class="badge" style="background:${r.situacion === "Reparada" ? "#DDF3E7;color:#12613B" : "#FBE0DD;color:#8E2019"}">${escA(r.situacion)}</span>
+          <span class="badge" style="background:${r.situacion === "Reparada" ? "#DDF3E7;color:#12613B" : "#FBE0DD;color:#8E2019"}">${escA(r.situacion)}</span>${r.situacion === "No Reparada" ? badgeCorreo(r) : ""}
           <span style="color:var(--ink-soft)">Detección ${escA(dmy(r.fechaDeteccion))} · Verificación ${escA(dmy(r.fechaVerificacion))}</span>
         </div>
         ${r.situacion === "No Reparada" ? botonCorreoReg(r) : ""}` : `
@@ -2869,10 +2968,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.querySelectorAll(".regFoto").forEach(b => b.onclick = () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (r) abrirVisor(fotosDe(r), Number(b.dataset.i));
     });
-    document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => {
-      const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
-      state.correoAuto = null; correoFuga(r);
-    });
+    document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => enviarCorreoFuga(b.dataset.id));
     document.querySelectorAll(".regEditar").forEach(b => b.onclick = async () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
       (state.edFotos || []).forEach(f => f.tipo !== "asset" && URL.revokeObjectURL(f.url));
