@@ -2490,7 +2490,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="text-xs mb-2"><b>CC:</b> ${lista(d.cc)}${correoOperario() ? ", " + escA(correoOperario()) : ""}</div>
         <div class="text-xs mb-2"><b>Asunto:</b> ${escA(correoTxt(cfg.asunto, datos))}</div>
         <pre style="white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.45;margin:0;color:var(--ink)">${escA(correoTxt(cfg.cuerpo, datos))}</pre>
-        <div class="text-xs mt-2" style="color:#12613B">✓ Las fotos con marca de agua van adjuntas en el mismo correo.</div>
+        <div class="text-xs mt-2" style="color:#12613B">✓ Las fotos con marca de agua van como enlaces en el correo.</div>
       </div>`;
   }
   function eventos0405() {
@@ -2521,19 +2521,18 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="text-left" style="background:#F6FBF8;border:1px solid #CFE9DA;border-radius:14px;padding:12px;margin-bottom:12px">
           <div class="font-semibold text-sm mb-2 flex items-center gap-2" style="color:#12613B">✉️ Correo para el equipo ${escA(r.tipoFuga === "Conexión" ? "Comercial" : "EOMR")} <span style="margin-left:auto;font-size:11px;background:#DDF3E7;border-radius:6px;padding:2px 8px">Fotos + Texto</span></div>
           ${ex.previews && ex.previews.length ? `<div class="flex gap-2 mb-2 overflow-x-auto">${ex.previews.map(u => `<img src="${u}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">`).join("")}
-            <div class="text-xs self-center" style="color:var(--ink-soft)">${ex.previews.length} foto(s) con marca de agua, adjuntas al correo</div></div>` : ""}
+            <div class="text-xs self-center" style="color:var(--ink-soft)">${ex.previews.length} foto(s) con marca de agua; van como enlaces en el correo</div></div>` : ""}
           ${cfg ? `<div class="text-xs mb-1"><b>Para:</b> ${lista(d.para)}</div>
           <div class="text-xs mb-2"><b>CC:</b> ${lista(d.cc)}${correoOperario() ? ", " + escA(correoOperario()) : ""}</div>
           <div class="text-xs mb-2"><b>Asunto:</b> ${escA(correoTxt(cfg.asunto, datos))}</div>
           <pre style="white-space:pre-wrap;font:inherit;font-size:13px;line-height:1.45;margin:0;color:var(--ink);text-align:left">${escA(correoTxt(cfg.cuerpo, datos))}</pre>` : `<div class="text-sm" style="color:#8E2019">Aún no hay plantilla de correo configurada (Panel → Plantilla correo).</div>`}
         </div>
-        ${enviado ? `<div class="p-3 rounded-xl text-sm font-semibold" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado${(r.correoPara || []).length ? " a " + escA(r.correoPara.join(", ")) : ""}</div>` : `
-        <button id="btnEnviarCorreo" class="btn-primary w-full" style="min-height:54px;font-size:16px;background:#8E2019" ${subiendo || state.enviandoCorreo || !cfg ? "disabled" : ""}>
-          ${state.enviandoCorreo ? "Enviando…" : subiendo ? "⏳ Subiendo fotos… (el botón se activa al terminar)" : "✉️ Enviar correo (fotos + texto)"}
+        ${enviado ? `<div class="p-3 rounded-xl text-sm font-semibold" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado</div>` : `
+        <button id="btnEnviarCorreo" class="btn-primary w-full" style="min-height:54px;font-size:16px;background:#8E2019" ${subiendo || !cfg ? "disabled" : ""}>
+          ${subiendo ? "⏳ Subiendo fotos… (el botón se activa al terminar)" : "✉️ Enviar correo"}
         </button>
+        <div class="text-xs mt-1" style="color:var(--ink-soft)">Se abre Outlook o Gmail con los destinatarios, el asunto y el texto ya puestos; las fotos van como enlaces.</div>
         ${subiendo && !enLinea() ? `<div class="text-xs mt-2" style="color:#6B4A00">Sin internet: cuando tengas señal se suben las fotos y podrás enviarlo desde aquí o desde Hechos.</div>` : ""}`}
-        ${cfg ? `<button id="btnCompartirCorreo" class="btn-primary w-full mt-2" style="min-height:54px;font-size:16px;background:#0B57D0" ${state.compartiendoCorreo ? "disabled" : ""}>${state.compartiendoCorreo ? "Preparando fotos…" : "📤 Compartir por Outlook / Gmail"}</button>
-        <div class="text-xs mt-1" style="color:var(--ink-soft)">Abre el menú de tu celular con las fotos y el texto ya cargados; tú eliges la app y envías.</div>` : ""}
         <div class="flex gap-2 mt-3">
           <button id="btnOtroReg" class="btn-ghost w-full">↻ Nuevo registro</button>
           <button id="btnVerHechos" class="btn-ghost w-full">Ver en Hechos</button>
@@ -2542,8 +2541,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const salir = () => { (ex.previews || []).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); state.exitoCorreo = null; };
     document.getElementById("btnOtroReg").onclick = () => { salir(); render(); };
     document.getElementById("btnVerHechos").onclick = () => { salir(); state.tab = "lista"; render(); };
-    const be = document.getElementById("btnEnviarCorreo"); if (be) be.onclick = () => enviarCorreoFuga(ex.id);
-    const bc = document.getElementById("btnCompartirCorreo"); if (bc) bc.onclick = () => compartirCorreoFuga(ex.id);
+    const be = document.getElementById("btnEnviarCorreo"); if (be) be.onclick = () => abrirCorreoFuga(ex.id);
     if (subiendo) { clearTimeout(state._exTimer); state._exTimer = setTimeout(async () => { if (state.exitoCorreo && state.exitoCorreo.id === ex.id) { await loadRegistros(); if (state.tab === "nuevo") render(); } }, 2500); }
   }
   // Envía el correo desde el servidor (fotos adjuntas) y marca «Correo enviado»
@@ -2604,6 +2602,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       state.compartiendoCorreo = false;
       btns().forEach(b2 => { b2.disabled = false; b2.textContent = "📤 Compartir por Outlook / Gmail"; });
     }
+  }
+  // Abre Outlook/Gmail (el celular pregunta cuál) con destinatarios, asunto y texto; luego marca «Correo enviado»
+  function abrirCorreoFuga(id) {
+    const r = regActual(id);
+    if (!r || r.local || r.editPendiente) { toast("Las fotos aún se están subiendo. Espera un momento.", true); return; }
+    if (!cfgCorreo()) { toast("Aún no hay plantilla de correo configurada (Panel → Plantilla correo)", true); return; }
+    correoFuga(r);
+    marcarCorreoEnviado(r, null);
+    setTimeout(render, 800);
   }
   // ---- Control de «correo enviado» de fugas No Reparada ----
   function esCorreoEnviado(r) {
@@ -2949,11 +2956,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   // Botón «Enviar correo» de una fuga No Reparada en la lista Hechos
   function botonCorreoReg(r) {
-    if (esCorreoEnviado(r)) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado${(r.correoPara || []).length ? " a " + escA(r.correoPara.join(", ")) : ""}</div>`;
-    const comp = `<button class="regCompartir btn-ghost w-full mt-2" data-id="${escA(r.id)}" style="border-color:#0B57D0;color:#0B57D0" ${state.compartiendoCorreo ? "disabled" : ""}>📤 Compartir por Outlook / Gmail</button>`;
-    if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El envío automático se podrá hacer apenas suban las fotos (ahora están por subir).</div>${comp}`;
+    if (esCorreoEnviado(r)) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#DDE9FB;color:#174EA6">✉ Correo enviado</div>`;
+    if (r.local || r.editPendiente) return `<div class="text-xs mt-2 p-2 rounded-lg" style="background:#FFF1C7;color:#6B4A00">✉️ El correo se podrá enviar apenas suban las fotos (ahora están por subir).</div>`;
     const equipo = r.tipoFuga === "Conexión" ? "Comercial" : r.tipoFuga === "Red" ? "EOMR" : "";
-    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019" ${state.enviandoCorreo ? "disabled" : ""}>${state.enviandoCorreo ? "Enviando…" : "✉️ Enviar correo" + (equipo ? " al equipo " + equipo : "") + " (fotos + texto)"}</button>${comp}`;
+    return `<button class="regCorreo btn-primary w-full mt-2" data-id="${escA(r.id)}" style="background:#8E2019">✉️ Enviar correo${equipo ? " al equipo " + equipo : ""}</button>`;
   }
   function renderLista() {
     const c = document.getElementById("tabContent");
@@ -3017,8 +3023,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.querySelectorAll(".regFoto").forEach(b => b.onclick = () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (r) abrirVisor(fotosDe(r), Number(b.dataset.i));
     });
-    document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => enviarCorreoFuga(b.dataset.id));
-    document.querySelectorAll(".regCompartir").forEach(b => b.onclick = () => compartirCorreoFuga(b.dataset.id));
+    document.querySelectorAll(".regCorreo").forEach(b => b.onclick = () => abrirCorreoFuga(b.dataset.id));
     document.querySelectorAll(".regEditar").forEach(b => b.onclick = async () => {
       const r = state.registros.find(x => x.id === b.dataset.id); if (!r) return;
       (state.edFotos || []).forEach(f => f.tipo !== "asset" && URL.revokeObjectURL(f.url));
