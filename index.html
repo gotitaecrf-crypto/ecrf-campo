@@ -3657,6 +3657,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           <button class="adm-tab" data-admtab="rdpdf" aria-current="${tab === "rdpdf"}">Supervisor del PDF</button>
           <button class="adm-tab" data-admtab="usuarios" aria-current="${tab === "usuarios"}">Gestión de usuarios</button>
           <button class="adm-tab" data-admtab="gpfo0515" aria-current="${tab === "gpfo0515"}">GPFO0515 · Equipos</button>
+          <button class="adm-tab" data-admtab="descartadas" aria-current="${tab === "descartadas"}">Fugas descartadas</button>
           <button class="adm-tab" data-admtab="whatsapp" aria-current="${tab === "whatsapp"}">Plantilla WhatsApp</button>
           <button class="adm-tab" data-admtab="marca" aria-current="${tab === "marca"}">Marca de agua fotos</button>
           <button class="adm-tab" data-admtab="correo" aria-current="${tab === "correo"}">Plantilla correo</button>
@@ -3665,6 +3666,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         ${tab === "charlas" ? estilosGis() + estilosCharlas() + htmlAdminCharlas()
           : tab === "usuarios" ? htmlAdminUsuarios()
           : tab === "perfiles" ? htmlAdminPerfiles()
+          : tab === "descartadas" ? htmlAdminDescartadas()
           : tab === "whatsapp" ? htmlAdminWhatsapp()
           : tab === "marca" ? htmlAdminMarca()
           : tab === "correo" ? htmlAdminCorreo()
@@ -3743,6 +3745,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (tab === "vehiculo") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminVehiculo(app); return; }
     if (tab === "usuarios") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminUsuarios(app); return; }
     if (tab === "gpfo0515") { document.getElementById("admVolver").onclick = salirAdmin; g5adminBoot(document.getElementById("g5admHost")); return; }
+    if (tab === "descartadas") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminDescartadas(); return; }
     if (tab === "perfiles") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminPerfiles(app); return; }
     if (tab === "whatsapp") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminWhatsapp(app); return; }
     if (tab === "marca") { document.getElementById("admVolver").onclick = salirAdmin; activarAdminMarca(app); return; }
@@ -9281,7 +9284,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         .cc-asig{width:100%;background:#03204C;color:#fff;border:0;border-radius:8px;padding:9px;font-weight:800;font-size:14px}
         .cc-asig:disabled{opacity:.6}.cc-ya{background:#FFF0DC;color:#7A3E00;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-bottom:6px}
         .cc-llegar{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:6px;border:1.5px solid #0B5FA5;color:#0B5FA5!important;border-radius:8px;padding:8px;font-weight:800;font-size:14px;text-decoration:none!important;background:#fff}
-        .cc-msg{font-size:12.5px;font-weight:600;margin-top:6px}
+        .cc-desc{display:block;margin:6px 0 2px;background:#fff;border:1.5px solid #E5A09A;color:#8E2019;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:700;cursor:pointer}.cc-msg{font-size:12.5px;font-weight:600;margin-top:6px}
         .cc-cod{color:#0B5FA5;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
         .cc-gps{display:flex!important;align-items:center;justify-content:center;width:30px;height:30px;color:#0B5FA5}.cc-gps svg{width:18px;height:18px}
         .cc-gps.busca svg{animation:ccGiro 1s linear infinite}@keyframes ccGiro{to{transform:rotate(360deg)}}
@@ -9309,6 +9312,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         ${sinUbic && f.clase !== "atendida" ? `<div class="cc-asig-in" hidden>
           <select class="cc-sel ccLabIn" aria-label="Laboratorio para la fuga ${escA(f.cod)}"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
           <button class="cc-asig ccAsigIn">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button><div class="cc-msg"></div></div>` : ""}
+        ${esAdmin() && f.clase !== "atendida" ? `<button class="cc-desc ccDescIn" data-cod="${escA(f.cod)}" title="Quitarla del sistema (el SGIO la sigue mandando pero ya no existe o está mal cargada)">🗑 Descartar</button>` : ""}
       </div>`;
     };
     el.innerHTML = `
@@ -9336,6 +9340,38 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const fila = btn.closest(".cc-fila"), f = fugas.find(x => x.cod === fila.dataset.cod);
       btn.onclick = () => asignarCC(f, fila.querySelector(".ccLabIn"), btn, fila.querySelector(".cc-msg"), () => { pintarPanelCC(); });
     });
+    el.querySelectorAll(".ccDescIn").forEach(btn => { const f = fugas.find(x => x.cod === btn.dataset.cod); btn.onclick = () => descartarCC(f); });
+  }
+  // ---- Descartar una fuga (administradores): pide el motivo y la quita del Centro de Control, del mapa y de la programación diaria ----
+  function descartarCC(f, listo) {
+    document.querySelectorAll(".ccDescOvl").forEach(e => e.remove());
+    const ov = document.createElement("div"); ov.className = "ccDescOvl";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML = `<div class="card p-4" style="width:100%;max-width:440px">
+        <div class="font-extrabold mb-1" style="color:#8E2019">🗑 Descartar fuga ${escA(f.cod)}</div>
+        <div class="text-sm mb-2" style="color:var(--ink-soft)">NIS ${escA(f.nis || "—")} · ${escA(f.dir || "")}${f.dist ? " · " + escA(f.dist) : ""}</div>
+        <div class="text-xs mb-2" style="color:var(--ink-soft)">La fuga dejará de verse en el Centro de Control, en el mapa y en la programación diaria aunque el SGIO la siga mandando. Se puede restaurar desde Panel → Fugas descartadas.</div>
+        <label class="text-xs font-semibold" style="color:var(--ink-soft)">Motivo *</label>
+        <textarea id="ccDescMot" class="input w-full" rows="2" placeholder="Ej. Eliminada en el SGIO por ETIC / registrada por error" style="margin-top:4px"></textarea>
+        <div id="ccDescMsg" class="text-xs mt-1" style="color:var(--danger)"></div>
+        <div class="flex gap-2 mt-3"><button id="ccDescNo" class="btn-ghost w-full">Cancelar</button><button id="ccDescSi" class="btn-primary w-full" style="background:#8E2019">Descartar</button></div>
+      </div>`;
+    document.body.appendChild(ov);
+    const cerrar = () => ov.remove();
+    ov.onclick = e => { if (e.target === ov) cerrar(); };
+    ov.querySelector("#ccDescNo").onclick = cerrar;
+    const ta = ov.querySelector("#ccDescMot"); setTimeout(() => ta.focus(), 50);
+    ov.querySelector("#ccDescSi").onclick = async () => {
+      const motivo = ta.value.trim(), msg = ov.querySelector("#ccDescMsg"), b = ov.querySelector("#ccDescSi");
+      if (!motivo) { msg.textContent = "Escribe el motivo del descarte"; ta.focus(); return; }
+      b.disabled = true; b.textContent = "Descartando…";
+      try {
+        await rdApi("sgio_descartar", { cod: f.cod, nis: f.nis || "", dir: f.dir || "", motivo });
+        cerrar(); toast("Fuga " + f.cod + " descartada");
+        if (state.ccDatos && state.ccDatos.fugas) { state.ccDatos.fugas = state.ccDatos.fugas.filter(x => x.cod !== f.cod); const m = ccMarcas[f.cod]; if (m) { try { m.remove(); } catch (e) {} delete ccMarcas[f.cod]; } }
+        if (listo) listo(); else pintarPanelCC();
+      } catch (e) { b.disabled = false; b.textContent = "Descartar"; msg.textContent = msgError(e); }
+    };
   }
   async function asignarCC(f, sel, btn, msg, listo) {
     if (!sel.value) { msg.style.color = "var(--danger)"; msg.textContent = "Elige un laboratorio de la lista"; sel.focus(); return; }
@@ -9426,6 +9462,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <select id="ccLab" class="cc-sel" aria-label="Laboratorio"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
       <button class="cc-asig" id="ccAsig">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button>
       <a class="cc-llegar" id="ccLlegar" href="${llegar}" target="_blank" rel="noopener">${icoApp("maps")}Cómo llegar</a>
+      ${esAdmin() ? `<button class="cc-desc" id="ccDesc">🗑 Descartar esta fuga</button>` : ""}
       <div class="cc-msg" id="ccMsg"></div>` : ""}
     </div>`;
   }
@@ -9433,10 +9470,54 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const cont = popup.getElement(); if (!cont) return;
     const cod = cont.querySelector("#ccCod");   // código subrayado: abre la ficha completa de la fuga (como en Incidencias SGIO)
     if (cod) cod.onclick = e => { e.preventDefault(); abrirFichaFuga(f.cod, f.registro || f.revision || "", cod); };
+    const bd = cont.querySelector("#ccDesc"); if (bd) bd.onclick = () => descartarCC(f, () => { try { popup.remove(); } catch (e) {} pintarPanelCC(); });
     const btn = cont.querySelector("#ccAsig"); if (!btn) return;
     btn.onclick = () => asignarCC(f, cont.querySelector("#ccLab"), btn, cont.querySelector("#ccMsg"), () => { popup.setContent(ventanaCC(f)); activarVentanaCC(f, popup); });
   }
 
+  /* ---------------- Panel de administración: Fugas descartadas ---------------- */
+  function htmlAdminDescartadas() {
+    const a = state.admDesc;
+    if (!a) { cargarAdminDescartadas(); return `<div class="text-sm py-6" style="color:var(--ink-soft)">Cargando…</div>`; }
+    const items = a.items || [];
+    return `<div class="text-sm mb-3" style="color:var(--ink-soft)">Fugas que el SGIO sigue mandando pero ya no existen o están mal cargadas (p. ej. eliminadas por ETIC). Descartadas aquí, dejan de verse en el <b>Centro de Control</b>, en el mapa y en la <b>programación diaria</b>. También se descartan desde el Centro de Control con el botón 🗑.</div>
+      ${a.error ? `<div class="card p-3 mb-3 text-sm" style="color:var(--danger)">${escA(a.error)}</div>` : ""}
+      <div class="card p-3 mb-3">
+        <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartar por código SGIO</div>
+        <div class="flex gap-2" style="flex-wrap:wrap"><input id="adCod" class="input" inputmode="numeric" placeholder="Código de fuga (SGIO)" style="flex:1;min-width:140px">
+          <input id="adMot" class="input" placeholder="Motivo *" style="flex:2;min-width:180px"><button id="adDesc" class="btn-primary" style="background:#8E2019">Descartar</button></div>
+        <div id="adMsg" class="text-xs mt-1" style="color:var(--danger)"></div>
+      </div>
+      <div class="card p-3">
+        <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartadas <span class="badge" style="background:#EEF2F6;color:#5B6B7B">${items.length}</span></div>
+        ${items.length ? items.map(x => `<div class="flex items-start gap-2 py-2" style="border-top:1px solid var(--line)">
+            <div class="flex-1 min-w-0 text-sm"><b>${escA(x.cod)}</b>${x.nis ? " · NIS " + escA(x.nis) : ""}<div class="text-xs" style="color:var(--ink-soft)">${escA(x.dir || "")}</div>
+              <div class="text-xs mt-1"><b>Motivo:</b> ${escA(x.motivo)}</div><div class="text-xs" style="color:var(--ink-soft)">${escA(x.por)} · ${escA(x.en)}</div></div>
+            <button class="btn-ghost adRest" data-cod="${escA(x.cod)}" style="padding:6px 10px;font-size:12px">↩ Restaurar</button></div>`).join("")
+          : `<div class="text-sm" style="color:var(--ink-soft)">No hay fugas descartadas.</div>`}
+      </div>`;
+  }
+  async function cargarAdminDescartadas() {
+    try { const r = await rdApi("sgio_descartadas", {}); state.admDesc = { items: r.items || [] }; }
+    catch (e) { state.admDesc = { items: [], error: msgError(e) }; }
+    if (state.admin && state.adminTab === "descartadas") render();
+  }
+  function activarAdminDescartadas() {
+    const b = document.getElementById("adDesc"); if (!b) return;
+    b.onclick = async () => {
+      const cod = document.getElementById("adCod").value.trim(), motivo = document.getElementById("adMot").value.trim(), msg = document.getElementById("adMsg");
+      if (!/^\d{1,12}$/.test(cod)) { msg.textContent = "Escribe el código SGIO de la fuga (solo números)"; return; }
+      if (!motivo) { msg.textContent = "Escribe el motivo"; return; }
+      b.disabled = true;
+      try { const r = await rdApi("sgio_descartar", { cod, motivo }); state.admDesc = { items: r.items || [] }; toast("Fuga " + cod + " descartada"); render(); }
+      catch (e) { b.disabled = false; msg.textContent = msgError(e); }
+    };
+    document.querySelectorAll(".adRest").forEach(x => x.onclick = async () => {
+      x.disabled = true;
+      try { const r = await rdApi("sgio_restaurar", { cod: x.dataset.cod }); state.admDesc = { items: r.items || [] }; toast("Fuga " + x.dataset.cod + " restaurada: vuelve a verse en el Centro de Control"); render(); }
+      catch (e) { x.disabled = false; toast(msgError(e), true); }
+    });
+  }
   // Administradores: preparar los Excel de la carpeta ECRF_SGIO (los grandes, uno por uno)
   function htmlSgioAdmin() {
     const a = state.sgAdmin;
