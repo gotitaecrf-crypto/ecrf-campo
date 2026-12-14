@@ -9312,7 +9312,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         ${sinUbic && f.clase !== "atendida" ? `<div class="cc-asig-in" hidden>
           <select class="cc-sel ccLabIn" aria-label="Laboratorio para la fuga ${escA(f.cod)}"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
           <button class="cc-asig ccAsigIn">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button><div class="cc-msg"></div></div>` : ""}
-        ${esAdmin() && f.clase !== "atendida" ? `<button class="cc-desc ccDescIn" data-cod="${escA(f.cod)}" title="Quitarla del sistema (el SGIO la sigue mandando pero ya no existe o está mal cargada)">🗑 Descartar</button>` : ""}
       </div>`;
     };
     el.innerHTML = `
@@ -9340,7 +9339,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const fila = btn.closest(".cc-fila"), f = fugas.find(x => x.cod === fila.dataset.cod);
       btn.onclick = () => asignarCC(f, fila.querySelector(".ccLabIn"), btn, fila.querySelector(".cc-msg"), () => { pintarPanelCC(); });
     });
-    el.querySelectorAll(".ccDescIn").forEach(btn => { const f = fugas.find(x => x.cod === btn.dataset.cod); btn.onclick = () => descartarCC(f); });
   }
   // ---- Descartar una fuga (administradores): pide el motivo y la quita del Centro de Control, del mapa y de la programación diaria ----
   function descartarCC(f, listo) {
@@ -9350,7 +9348,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ov.innerHTML = `<div class="card p-4" style="width:100%;max-width:440px">
         <div class="font-extrabold mb-1" style="color:#8E2019">🗑 Descartar fuga ${escA(f.cod)}</div>
         <div class="text-sm mb-2" style="color:var(--ink-soft)">NIS ${escA(f.nis || "—")} · ${escA(f.dir || "")}${f.dist ? " · " + escA(f.dist) : ""}</div>
-        <div class="text-xs mb-2" style="color:var(--ink-soft)">La fuga dejará de verse en el Centro de Control, en el mapa y en la programación diaria aunque el SGIO la siga mandando. Se puede restaurar desde Panel → Fugas descartadas.</div>
+        <div class="text-xs mb-2" style="color:var(--ink-soft)">La fuga dejará de verse en el Centro de Control, en el mapa y en la programación diaria aunque el SGIO la siga mandando. Se puede restaurar desde esta misma pestaña.</div>
         <label class="text-xs font-semibold" style="color:var(--ink-soft)">Motivo *</label>
         <textarea id="ccDescMot" class="input w-full" rows="2" placeholder="Ej. Eliminada en el SGIO por ETIC / registrada por error" style="margin-top:4px"></textarea>
         <div id="ccDescMsg" class="text-xs mt-1" style="color:var(--danger)"></div>
@@ -9467,7 +9465,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <select id="ccLab" class="cc-sel" aria-label="Laboratorio"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
       <button class="cc-asig" id="ccAsig">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button>
       <a class="cc-llegar" id="ccLlegar" href="${llegar}" target="_blank" rel="noopener">${icoApp("maps")}Cómo llegar</a>
-      ${esAdmin() ? `<button class="cc-desc" id="ccDesc">🗑 Descartar esta fuga</button>` : ""}
       <div class="cc-msg" id="ccMsg"></div>` : ""}
     </div>`;
   }
@@ -9475,7 +9472,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const cont = popup.getElement(); if (!cont) return;
     const cod = cont.querySelector("#ccCod");   // código subrayado: abre la ficha completa de la fuga (como en Incidencias SGIO)
     if (cod) cod.onclick = e => { e.preventDefault(); abrirFichaFuga(f.cod, f.registro || f.revision || "", cod); };
-    const bd = cont.querySelector("#ccDesc"); if (bd) bd.onclick = () => descartarCC(f, () => { try { popup.remove(); } catch (e) {} pintarPanelCC(); });
     const btn = cont.querySelector("#ccAsig"); if (!btn) return;
     btn.onclick = () => asignarCC(f, cont.querySelector("#ccLab"), btn, cont.querySelector("#ccMsg"), () => { popup.setContent(ventanaCC(f)); activarVentanaCC(f, popup); });
   }
@@ -9485,23 +9481,18 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const a = state.admDesc;
     if (!a) { cargarAdminDescartadas(); return `<div class="text-sm py-6" style="color:var(--ink-soft)">Cargando…</div>`; }
     const items = a.items || [];
-    return `<div class="text-sm mb-3" style="color:var(--ink-soft)">Fugas que el SGIO sigue mandando pero ya no existen o están mal cargadas (p. ej. eliminadas por ETIC). Descartadas aquí, dejan de verse en el <b>Centro de Control</b>, en el mapa y en la <b>programación diaria</b>. También se descartan desde el Centro de Control con el botón 🗑.</div>
+    return `<div class="text-sm mb-3" style="color:var(--ink-soft)">Fugas que el SGIO sigue mandando pero ya no existen o están mal cargadas (p. ej. eliminadas por ETIC). Descartadas aquí, dejan de verse en el <b>Centro de Control</b>, en el mapa y en la <b>programación diaria</b>. </div>
       ${a.error ? `<div class="card p-3 mb-3 text-sm" style="color:var(--danger)">${escA(a.error)}</div>` : ""}
       <div class="card p-3 mb-3">
         <div class="font-semibold text-sm mb-2 flex items-center gap-2" style="color:var(--brand-dark)">Fugas de emergencia actuales <span class="badge" style="background:#EEF2F6;color:#5B6B7B">${(a.actuales || []).length}</span><button id="adRefrescar" class="btn-ghost" style="margin-left:auto;padding:4px 10px;font-size:12px">↻ Actualizar</button></div>
-        <div class="text-xs mb-2" style="color:var(--ink-soft)">Las mismas del Centro de Control (pendientes y atendidas hoy). Toca 🗑 en la que ya no existe en el SGIO.</div>
-        ${a.cargandoCC ? `<div class="text-sm" style="color:var(--ink-soft)">Cargando…</div>` : (a.actuales || []).length ? a.actuales.map(f => `<div class="flex items-start gap-2 py-2" style="border-top:1px solid var(--line)">
+        <div class="text-xs mb-2" style="color:var(--ink-soft)">Las mismas del Centro de Control (pendientes y atendidas hoy). Escribe el código de fuga o el NIS para filtrar y toca 🗑 en la que ya no existe en el SGIO.</div>
+        <input id="adBuscar" class="input w-full mb-2" inputmode="numeric" placeholder="Buscar por código de fuga o NIS…" value="${escA(a.filtro || "")}">
+        ${a.cargandoCC ? `<div class="text-sm" style="color:var(--ink-soft)">Cargando…</div>` : (a.actuales || []).length ? a.actuales.map(f => `<div class="flex items-start gap-2 py-2 adFila" data-cod="${escA(f.cod)}" data-nis="${escA(f.nis || "")}" style="border-top:1px solid var(--line)">
             <div class="flex-1 min-w-0 text-sm"><b>${escA(f.cod)}</b> · NIS ${escA(f.nis || "—")}${f.tipo === "hoy" ? ` <span class="badge" style="background:#DDF3E7;color:#12813F">atendida hoy</span>` : ` <span class="badge" style="background:#FBE0DD;color:#8E2019">pendiente</span>`}
               <div class="text-xs" style="color:var(--ink-soft)">${escA(f.dir || "")}${f.dist ? " · " + escA(f.dist) : ""} · Sector ${escA(f.sector || "—")}</div>
               <div class="text-xs" style="color:var(--ink-soft)">Registro: ${escA(f.registro || "—")}${f.asignado ? " · Lab. " + escA(f.asignado.lab) : ""}</div></div>
             <button class="btn-ghost adDescF" data-cod="${escA(f.cod)}" style="padding:6px 10px;font-size:12px;border-color:#E5A09A;color:#8E2019">🗑 Descartar</button></div>`).join("")
           : `<div class="text-sm" style="color:var(--ink-soft)">${a.errorCC ? escA(a.errorCC) : "No hay fugas de emergencia en este momento."}</div>`}
-      </div>
-      <div class="card p-3 mb-3">
-        <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartar por código SGIO (si no está en la lista)</div>
-        <div class="flex gap-2" style="flex-wrap:wrap"><input id="adCod" class="input" inputmode="numeric" placeholder="Código de fuga (SGIO)" style="flex:1;min-width:140px">
-          <input id="adMot" class="input" placeholder="Motivo *" style="flex:2;min-width:180px"><button id="adDesc" class="btn-primary" style="background:#8E2019">Descartar</button></div>
-        <div id="adMsg" class="text-xs mt-1" style="color:var(--danger)"></div>
       </div>
       <div class="card p-3">
         <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartadas <span class="badge" style="background:#EEF2F6;color:#5B6B7B">${items.length}</span></div>
@@ -9522,16 +9513,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (state.admin && state.adminTab === "descartadas") render();
   }
   function activarAdminDescartadas() {
-    const b = document.getElementById("adDesc"); if (!b) return;
-    b.onclick = async () => {
-      const cod = document.getElementById("adCod").value.trim(), motivo = document.getElementById("adMot").value.trim(), msg = document.getElementById("adMsg");
-      if (!/^\d{1,12}$/.test(cod)) { msg.textContent = "Escribe el código SGIO de la fuga (solo números)"; return; }
-      if (!motivo) { msg.textContent = "Escribe el motivo"; return; }
-      b.disabled = true;
-      try { await rdApi("sgio_descartar", { cod, motivo }); toast("Fuga " + cod + " descartada"); state.admDesc = null; render(); }
-      catch (e) { b.disabled = false; msg.textContent = msgError(e); }
-    };
+    if (!document.getElementById("adRefrescar")) return;
     const rf = document.getElementById("adRefrescar"); if (rf) rf.onclick = () => { state.admDesc = null; render(); };
+    const bq = document.getElementById("adBuscar");
+    const filtrar = () => { const q = (bq.value || "").trim(); state.admDesc.filtro = q;
+      document.querySelectorAll(".adFila").forEach(r => { r.hidden = !!q && !(r.dataset.cod.includes(q) || r.dataset.nis.includes(q)); }); };
+    if (bq) { bq.oninput = filtrar; if (state.admDesc.filtro) filtrar(); }
     document.querySelectorAll(".adDescF").forEach(x => x.onclick = () => {
       const f = (state.admDesc.actuales || []).find(q => q.cod === x.dataset.cod); if (!f) return;
       descartarCC(f, () => { state.admDesc = null; render(); });
