@@ -9361,9 +9361,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ov.onclick = e => { if (e.target === ov) cerrar(); };
     ov.querySelector("#ccDescNo").onclick = cerrar;
     const ta = ov.querySelector("#ccDescMot"); setTimeout(() => ta.focus(), 50);
+    let confirmado = false;
     ov.querySelector("#ccDescSi").onclick = async () => {
       const motivo = ta.value.trim(), msg = ov.querySelector("#ccDescMsg"), b = ov.querySelector("#ccDescSi");
       if (!motivo) { msg.textContent = "Escribe el motivo del descarte"; ta.focus(); return; }
+      if (!confirmado) {                                   // segundo paso: confirmar
+        confirmado = true; msg.style.color = "#8E2019"; msg.innerHTML = `<b>¿Estás seguro de descartar la fuga ${escA(f.cod)}?</b> Dejará de verse en el Centro de Control y en la programación diaria.`;
+        b.textContent = "Sí, descartar"; ov.querySelector("#ccDescNo").textContent = "No, cancelar"; return;
+      }
       b.disabled = true; b.textContent = "Descartando…";
       try {
         await rdApi("sgio_descartar", { cod: f.cod, nis: f.nis || "", dir: f.dir || "", motivo });
@@ -9483,7 +9488,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return `<div class="text-sm mb-3" style="color:var(--ink-soft)">Fugas que el SGIO sigue mandando pero ya no existen o están mal cargadas (p. ej. eliminadas por ETIC). Descartadas aquí, dejan de verse en el <b>Centro de Control</b>, en el mapa y en la <b>programación diaria</b>. También se descartan desde el Centro de Control con el botón 🗑.</div>
       ${a.error ? `<div class="card p-3 mb-3 text-sm" style="color:var(--danger)">${escA(a.error)}</div>` : ""}
       <div class="card p-3 mb-3">
-        <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartar por código SGIO</div>
+        <div class="font-semibold text-sm mb-2 flex items-center gap-2" style="color:var(--brand-dark)">Fugas de emergencia actuales <span class="badge" style="background:#EEF2F6;color:#5B6B7B">${(a.actuales || []).length}</span><button id="adRefrescar" class="btn-ghost" style="margin-left:auto;padding:4px 10px;font-size:12px">↻ Actualizar</button></div>
+        <div class="text-xs mb-2" style="color:var(--ink-soft)">Las mismas del Centro de Control (pendientes y atendidas hoy). Toca 🗑 en la que ya no existe en el SGIO.</div>
+        ${a.cargandoCC ? `<div class="text-sm" style="color:var(--ink-soft)">Cargando…</div>` : (a.actuales || []).length ? a.actuales.map(f => `<div class="flex items-start gap-2 py-2" style="border-top:1px solid var(--line)">
+            <div class="flex-1 min-w-0 text-sm"><b>${escA(f.cod)}</b> · NIS ${escA(f.nis || "—")}${f.tipo === "hoy" ? ` <span class="badge" style="background:#DDF3E7;color:#12813F">atendida hoy</span>` : ` <span class="badge" style="background:#FBE0DD;color:#8E2019">pendiente</span>`}
+              <div class="text-xs" style="color:var(--ink-soft)">${escA(f.dir || "")}${f.dist ? " · " + escA(f.dist) : ""} · Sector ${escA(f.sector || "—")}</div>
+              <div class="text-xs" style="color:var(--ink-soft)">Registro: ${escA(f.registro || "—")}${f.asignado ? " · Lab. " + escA(f.asignado.lab) : ""}</div></div>
+            <button class="btn-ghost adDescF" data-cod="${escA(f.cod)}" style="padding:6px 10px;font-size:12px;border-color:#E5A09A;color:#8E2019">🗑 Descartar</button></div>`).join("")
+          : `<div class="text-sm" style="color:var(--ink-soft)">${a.errorCC ? escA(a.errorCC) : "No hay fugas de emergencia en este momento."}</div>`}
+      </div>
+      <div class="card p-3 mb-3">
+        <div class="font-semibold text-sm mb-2" style="color:var(--brand-dark)">Descartar por código SGIO (si no está en la lista)</div>
         <div class="flex gap-2" style="flex-wrap:wrap"><input id="adCod" class="input" inputmode="numeric" placeholder="Código de fuga (SGIO)" style="flex:1;min-width:140px">
           <input id="adMot" class="input" placeholder="Motivo *" style="flex:2;min-width:180px"><button id="adDesc" class="btn-primary" style="background:#8E2019">Descartar</button></div>
         <div id="adMsg" class="text-xs mt-1" style="color:var(--danger)"></div>
@@ -9498,8 +9513,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       </div>`;
   }
   async function cargarAdminDescartadas() {
-    try { const r = await rdApi("sgio_descartadas", {}); state.admDesc = { items: r.items || [] }; }
-    catch (e) { state.admDesc = { items: [], error: msgError(e) }; }
+    state.admDesc = { items: [], cargandoCC: true };
+    try { const r = await rdApi("sgio_descartadas", {}); state.admDesc.items = r.items || []; }
+    catch (e) { state.admDesc.error = msgError(e); }
+    try { const c = await rdApi("sgio_control", {}); state.admDesc.actuales = (c.fugas || []).slice().sort((x, y) => Number(y.cod) - Number(x.cod)); }
+    catch (e) { state.admDesc.errorCC = msgError(e); state.admDesc.actuales = []; }
+    state.admDesc.cargandoCC = false;
     if (state.admin && state.adminTab === "descartadas") render();
   }
   function activarAdminDescartadas() {
@@ -9509,12 +9528,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (!/^\d{1,12}$/.test(cod)) { msg.textContent = "Escribe el código SGIO de la fuga (solo números)"; return; }
       if (!motivo) { msg.textContent = "Escribe el motivo"; return; }
       b.disabled = true;
-      try { const r = await rdApi("sgio_descartar", { cod, motivo }); state.admDesc = { items: r.items || [] }; toast("Fuga " + cod + " descartada"); render(); }
+      try { await rdApi("sgio_descartar", { cod, motivo }); toast("Fuga " + cod + " descartada"); state.admDesc = null; render(); }
       catch (e) { b.disabled = false; msg.textContent = msgError(e); }
     };
+    const rf = document.getElementById("adRefrescar"); if (rf) rf.onclick = () => { state.admDesc = null; render(); };
+    document.querySelectorAll(".adDescF").forEach(x => x.onclick = () => {
+      const f = (state.admDesc.actuales || []).find(q => q.cod === x.dataset.cod); if (!f) return;
+      descartarCC(f, () => { state.admDesc = null; render(); });
+    });
     document.querySelectorAll(".adRest").forEach(x => x.onclick = async () => {
       x.disabled = true;
-      try { const r = await rdApi("sgio_restaurar", { cod: x.dataset.cod }); state.admDesc = { items: r.items || [] }; toast("Fuga " + x.dataset.cod + " restaurada: vuelve a verse en el Centro de Control"); render(); }
+      try { await rdApi("sgio_restaurar", { cod: x.dataset.cod }); toast("Fuga " + x.dataset.cod + " restaurada: vuelve a verse en el Centro de Control"); state.admDesc = null; render(); }
       catch (e) { x.disabled = false; toast(msgError(e), true); }
     });
   }
