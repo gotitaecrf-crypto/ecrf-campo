@@ -3361,6 +3361,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
 
   const ICO_0405 = `<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="26" width="40" height="12" rx="6" fill="#0B5FA5" stroke="#03204C" stroke-width="2.5"/><rect x="18" y="23" width="12" height="18" rx="3" fill="#33B1E4" stroke="#03204C" stroke-width="2.5"/><path d="M30 6a8 8 0 0 0-7 11l-9 9 4 4 9-9a8 8 0 0 0 11-7l-5 3-4-1-1-4z" fill="#F2A900" stroke="#03204C" stroke-width="2.2" stroke-linejoin="round"/><path d="M36 30l3 3 6-7" fill="none" stroke="#17804E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const ICO_0525 = `<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="33" rx="4" fill="#fff" stroke="#03204C" stroke-width="2.5"/><path d="M6 17h36" stroke="#03204C" stroke-width="2.5"/><rect x="6" y="9" width="36" height="8" rx="4" fill="#33B1E4" stroke="#03204C" stroke-width="2.5"/><path d="M15 5v7M33 5v7" stroke="#03204C" stroke-width="3" stroke-linecap="round"/><rect x="11" y="22" width="7" height="6" rx="1.5" fill="#F2B233" stroke="#03204C" stroke-width="2"/><rect x="20.5" y="22" width="7" height="6" rx="1.5" fill="#E1F3FB" stroke="#03204C" stroke-width="2"/><rect x="30" y="22" width="7" height="6" rx="1.5" fill="#E1F3FB" stroke="#03204C" stroke-width="2"/><rect x="11" y="31" width="7" height="6" rx="1.5" fill="#E1F3FB" stroke="#03204C" stroke-width="2"/><path d="M22 34l2.5 2.5 5-5" fill="none" stroke="#0B5FA5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const ICO_0515 = `<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="13" r="6" fill="#FFD9B8" stroke="#03204C" stroke-width="2.5"/><path d="M11.5 12.5a7.5 7.5 0 0 1 15 0" fill="#F2B233" stroke="#03204C" stroke-width="2.5" stroke-linejoin="round"/><path d="M7 42v-9a9 9 0 0 1 9-9h6a9 9 0 0 1 9 9v9" fill="#33B1E4" stroke="#03204C" stroke-width="2.5" stroke-linejoin="round"/><rect x="26" y="20" width="16" height="21" rx="2.5" fill="#fff" stroke="#03204C" stroke-width="2.5"/><path d="M30 20v-2.5h8V20" fill="#E1F3FB" stroke="#03204C" stroke-width="2.5" stroke-linejoin="round"/><path d="M29.5 29l2.5 2.5 5-5" fill="none" stroke="#0B5FA5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 35.5h8" stroke="#0B5FA5" stroke-width="2.5" stroke-linecap="round"/></svg>`;
   const ICO_0416 = `<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="20" cy="20" r="13" fill="#E1F3FB" stroke="#03204C" stroke-width="3"/><path d="M30 30l11 11" stroke="#03204C" stroke-width="5" stroke-linecap="round"/><path d="M20 11s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z" fill="#33B1E4" stroke="#0B5FA5" stroke-width="2"/></svg>`;
 
@@ -3511,6 +3512,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     GPFO0416: { tipo: "form", ico: () => ICO_0416, defecto: { titulo: "Verificación por muestreo", descripcion: "GPFO0416 · fugas detectadas" } },
     GPFO0515: { tipo: "vista", comoForm: true, ico: () => ICO_0515, abrir: () => abrirModulo("GPFO0515"),
            defecto: { titulo: "Control de equipos", descripcion: "GPFO0515 · operatividad de equipos de la contratista" } },
+    // Programación diaria de atención de fugas no visibles (GPFO0525): emergencias asignadas en el Centro de Control + programación por unidad → PDF
+    GPFO0525: { tipo: "vista", comoForm: true, ico: () => ICO_0525, abrir: () => abrirModulo("GPFO0525"),
+           defecto: { titulo: "Programación diaria", descripcion: "GPFO0525 · emergencias y fugas programadas por unidad, PDF" } },
     // Supervisión contratista: laboratorio, ubicación, tipo de trabajo, fotos y envío por WhatsApp (al inicio solo administradores)
     SUPERVISION: { tipo: "vista", soloAdmin: true, ico: () => ICO_SV, abrir: () => abrirModulo("SUPERVISION"), estilo: "background:#EEF0FD;border-color:#B7BEF2",
            defecto: { titulo: "Supervisión contratista", descripcion: "Laboratorios de la contratista · fotos y WhatsApp" } },
@@ -5280,6 +5284,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const ICO_BUSCAR = ICS(`<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>`);
   const ICO_LAT = {
     GPFO0515: ICS(`<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9z"/><path d="m9 13 2 2 4-4"/>`),
+    GPFO0525: ICS(`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="m9 15 2 2 4-4"/>`),
     GPFO0381: ICS(`<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>`),
     GPFO0405: ICS(`<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>`),
     GPFO0416: ICS(`<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/>`),
@@ -5295,7 +5300,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     { id: "GIS", nombre: "GIS & Logística", color: "#E6F6EF" },
     { id: "GESTION", nombre: "Gestión & Reportes", color: "#FFF4DB" }
   ];
-  const GRUPO_DE = { REPORTE_DIARIO: "OPER", GPFO0381: "FORM", GPFO0405: "FORM", GPFO0416: "FORM", SUPERVISION: "FORM", PDF: "FORM", GPFO0515: "FORM",
+  const GRUPO_DE = { REPORTE_DIARIO: "OPER", GPFO0381: "FORM", GPFO0405: "FORM", GPFO0416: "FORM", SUPERVISION: "FORM", PDF: "FORM", GPFO0515: "FORM", GPFO0525: "FORM",
                      PLANO_GIS: "GIS", PLANIFICADOR_RUTAS: "GIS", LABORATORIO_ECRF: "GIS", SGIO: "GESTION", CENTRO_CONTROL: "GESTION", CUADRILLAS: "GESTION", BUSCADOR_REG: "GESTION" };
   // Grupos del menú en el orden que eligió el administrador (Panel → Orden del menú lateral)
   function gruposNav(orden) {
@@ -5374,9 +5379,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (MODULOS_APP[id] && MODULOS_APP[id].tipo === "form") {
       state.form = id; sessionStorage.setItem("ecrf_form", id); state.tab = "nuevo";
       resetForm(); state.rutaSel = null; state.rutaQuery = "";
-    } else if (["PLANO_GIS", "PLANIFICADOR_RUTAS", "LABORATORIO_ECRF", "SGIO", "CENTRO_CONTROL", "CUADRILLAS", "SUPERVISION", "VERIF_VEHICULOS", "BUSCADOR_REG", "GPFO0515"].includes(id)) {
+    } else if (["PLANO_GIS", "PLANIFICADOR_RUTAS", "LABORATORIO_ECRF", "SGIO", "CENTRO_CONTROL", "CUADRILLAS", "SUPERVISION", "VERIF_VEHICULOS", "BUSCADOR_REG", "GPFO0515", "GPFO0525"].includes(id)) {
       state.vista = id; state.labTab = "vehiculo";
       if (id === "VERIF_VEHICULOS") { state.vehVista = "lista"; state.vehLista = null; state.veh = null; }
+      if (id === "GPFO0525") { state.prog = null; }
       if (id === "CENTRO_CONTROL") { state.ccDatos = null; state.ccEncuadrado = false; }
       // La actualización del SGIO NO se dispara al entrar: solo al pulsar «Actualizar» (Centro de Control) o «Buscar» (Incidencias).
       if (id === "CUADRILLAS") { state.cq = null; state.cqVerDetalle = false; }   // al entrar, siempre lo último   // al entrar, siempre lo último del SGIO
@@ -5572,6 +5578,167 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     clearInterval(ccReloj); ccReloj = null;
     if (pintar === false) return;
     state.vista = null; render(); window.scrollTo(0, 0);
+  }
+
+  /* ================= GPFO0525 · PROGRAMACIÓN DIARIA DE ATENCIÓN DE FUGAS NO VISIBLES =================
+     Parte 1: emergencias de hoy con el laboratorio asignado en el Centro de Control (solo lectura; si hay pendientes sin asignar no se avanza).
+     Parte 2: por cada unidad, sector / centro de servicio / distrito (obligatorios) + localidad / dirección (opcionales).
+     Guardar → el servidor genera el PDF GPFO0525, lo guarda en Drive y lo envía al correo. Una programación por día (se edita). */
+  function renderProgramacion() {
+    const app = document.getElementById("app"); app.classList.remove("max-w-md");
+    if (!state.prog) state.prog = { paso: 1, datos: null, filas: {}, cargando: true, error: "" };
+    const P = state.prog;
+    app.innerHTML = `${estilosGis()}${progEstilos()}${cabeceraGis("Programación diaria", "GPFO0525 · atención de fugas no visibles", ICO_LAT.GPFO0525, "Formularios ECRF")}<div class="gis-wrap" id="progBox"></div>`;
+    document.getElementById("gisVolver").onclick = () => salirVistaGis();
+    if (!P.datos && !P.error) { progCargar(); return; }
+    progPintar();
+  }
+  async function progCargar() {
+    const P = state.prog; P.cargando = true; P.error = "";
+    progPintar();
+    if (!enLinea()) { P.cargando = false; P.error = "Necesitas internet para cargar las emergencias del Centro de Control."; progPintar(); return; }
+    try {
+      const r = await rdApi("prog_cargar", {});
+      P.datos = r; P.cargando = false;
+      // filas: lo guardado hoy (si existe) o vacío; lo que el usuario ya escribió en esta sesión se conserva
+      (r.unidades || []).forEach(u => {
+        const k = progKey(u);
+        if (!P.filas[k]) {
+          const g = ((r.programacion && r.programacion.filas) || []).find(f => f.etiqueta === u.etiqueta || (u.placa && f.placa === u.placa) || (u.codigo && f.codigo === u.codigo));
+          P.filas[k] = g ? { sector: g.sector || "", centro: g.centro || "", distrito: g.distrito || "", localidad: g.localidad || "", direccion: g.direccion || "" } : { sector: "", centro: "", distrito: "", localidad: "", direccion: "" };
+        }
+      });
+      if (P.paso === 1 && !(r.sinAsignar || []).length && r.programacion && !P.tocado) P.paso = 1;   // siempre se entra por las emergencias
+    } catch (e) { P.cargando = false; P.error = msgError(e); }
+    progPintar();
+  }
+  const progKey = u => u.etiqueta || u.placa || u.codigo || u.unidad;
+  function progUnidadTxt(u) { return `${escA(u.unidad || "")}${u.placa ? " (" + escA(u.placa) + ")" : ""}`; }
+  function progEsUnidad(etq, u) {
+    const e = String(etq || "").toUpperCase(); if (!e) return false;
+    return (u.etiqueta && e === u.etiqueta.toUpperCase()) || (u.placa && e.includes(u.placa.toUpperCase())) || (u.codigo && e.includes(u.codigo.toUpperCase()));
+  }
+  function progPintar() {
+    const box = document.getElementById("progBox"); if (!box) return;
+    const P = state.prog, D = P.datos;
+    if (P.cargando) { box.innerHTML = `<div class="card p-4 m-3 text-center" style="color:var(--ink-soft)">Cargando emergencias del Centro de Control…</div>`; return; }
+    if (P.error) { box.innerHTML = `<div class="card p-4 m-3"><div class="font-semibold" style="color:var(--danger)">${escA(P.error)}</div><button id="progReint" class="btn-primary w-full mt-3">Reintentar</button></div>`; document.getElementById("progReint").onclick = () => progCargar(); return; }
+    const unidades = D.unidades || [], sinA = D.sinAsignar || [], em = D.emergencias || [];
+    const pasos = `<div class="pg-pasos"><span class="${P.paso === 1 ? "on" : "ok"}">1 · Emergencias</span><span class="${P.paso === 2 ? "on" : ""}">2 · Programadas</span><span class="${P.paso === 3 ? "on" : ""}">3 · PDF</span></div>
+      <div class="pg-fecha">FECHA: <b>${escA(D.fecha)}</b>${D.programacion ? ` <span class="pg-chip">Ya hay una programación de hoy (${escA(D.programacion.actualizadoEn || "")}) · al guardar se reemplaza</span>` : ""}</div>`;
+    if (P.paso === 1) {
+      const grupos = unidades.map(u => ({ u, f: em.filter(x => progEsUnidad(x.lab, u)) }));
+      const sueltas = em.filter(x => !unidades.some(u => progEsUnidad(x.lab, u)));
+      box.innerHTML = `${pasos}
+        ${sinA.length ? `<div class="pg-alerta"><b>⛔ ${sinA.length} fuga(s) de emergencia sin asignar.</b> La asignación se hace únicamente en el Centro de Control; hasta que todas tengan laboratorio no se puede pasar a la programación.
+          <div class="mt-2">${sinA.map(f => `<div class="pg-sa"><b>${escA(f.cod)}</b>${f.nis ? " · NIS " + escA(f.nis) : ""} · Sector ${escA(f.sector || "—")} · ${escA(f.distrito || "")}<div class="text-xs">${escA(f.direccion || "")}</div></div>`).join("")}</div>
+          <div class="flex gap-2 mt-2">${D.puedeCC ? `<button id="progIrCC" class="btn-primary" style="background:#8E2019">Ir al Centro de Control</button>` : `<span class="text-xs">Pide al Centro de Control que las asigne.</span>`}<button id="progRefrescar" class="btn-ghost">↻ Actualizar</button></div></div>`
+        : `<div class="pg-ok">✓ Todas las emergencias de hoy tienen laboratorio asignado${em.length ? "" : " (hoy no hay emergencias)"}. <button id="progRefrescar" class="btn-ghost" style="padding:4px 10px;margin-left:6px">↻ Actualizar</button></div>`}
+        <div class="card p-3 m-3"><div class="font-extrabold mb-2" style="color:var(--brand-dark)">ATENCIÓN DE SOLICITUDES POR EMERGENCIAS <span class="pg-chip">${em.length}</span></div>
+          ${grupos.map(g => `<div class="pg-u"><div class="pg-u-h"><b>${progUnidadTxt(g.u)}</b><span>${escA(g.u.tecnico || "sin técnico")}</span></div>
+            ${g.f.length ? g.f.map(f => progFilaEm(f)).join("") : `<div class="pg-vacio">Sin emergencias asignadas</div>`}</div>`).join("")}
+          ${sueltas.length ? `<div class="pg-u"><div class="pg-u-h"><b>Otros laboratorios</b></div>${sueltas.map(f => progFilaEm(f, true)).join("")}</div>` : ""}
+          ${D.sgioActualizado ? `<div class="text-xs mt-2" style="color:var(--ink-soft)">SGIO actualizado: ${escA(D.sgioActualizado)}</div>` : ""}
+        </div>
+        <div class="p-3"><button id="progSig" class="btn-primary w-full" style="min-height:52px" ${sinA.length ? "disabled" : ""}>Siguiente: fugas programadas ›</button></div>`;
+      const cc = document.getElementById("progIrCC"); if (cc) cc.onclick = () => abrirModulo("CENTRO_CONTROL");
+      document.getElementById("progRefrescar").onclick = () => progCargar();
+      document.getElementById("progSig").onclick = () => { if (sinA.length) return; P.paso = 2; progPintar(); window.scrollTo(0, 0); };
+      return;
+    }
+    if (P.paso === 2) {
+      const centros = D.centros || [];
+      const distritos = Array.from(new Set((NIS_DB || []).map(r => r.distrito).filter(Boolean))).sort();
+      box.innerHTML = `${pasos}
+        <div class="card p-3 m-3"><div class="font-extrabold mb-1" style="color:var(--brand-dark)">DETECCIÓN DE FUGAS NO VISIBLES (PROGRAMACIÓN)</div>
+          <div class="text-xs mb-2" style="color:var(--ink-soft)">Sector, centro de servicio y distrito son obligatorios para las ${unidades.length} unidades; localidad y dirección son opcionales. Al escribir el sector se completan solos el centro y el distrito (puedes corregirlos).</div>
+          <datalist id="pgCentros">${centros.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
+          <datalist id="pgDistritos">${distritos.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
+          ${unidades.map(u => { const k = progKey(u), f = P.filas[k]; const falta = !f.sector || !f.centro || !f.distrito;
+            return `<div class="pg-u ${falta ? "falta" : "lista"}" data-k="${escA(k)}"><div class="pg-u-h"><b>${progUnidadTxt(u)}</b><span>${escA(u.tecnico || "sin técnico")}</span></div>
+              <div class="pg-grid">
+                <label>Sector *<input class="pgIn" data-k="${escA(k)}" data-c="sector" inputmode="numeric" value="${escA(f.sector)}" placeholder="Ej. 343"></label>
+                <label>Centro de servicio *<input class="pgIn" data-k="${escA(k)}" data-c="centro" list="pgCentros" value="${escA(f.centro)}" placeholder="Ej. Comas"></label>
+                <label>Distrito *<input class="pgIn" data-k="${escA(k)}" data-c="distrito" list="pgDistritos" value="${escA(f.distrito)}" placeholder="Ej. Comas"></label>
+                <label>Localidad<input class="pgIn" data-k="${escA(k)}" data-c="localidad" value="${escA(f.localidad)}" placeholder="Ej. P.J. El Carmen"></label>
+                <label class="pg-w">Dirección<input class="pgIn" data-k="${escA(k)}" data-c="direccion" value="${escA(f.direccion)}" placeholder="Opcional"></label>
+              </div></div>`; }).join("")}
+        </div>
+        <div class="p-3 flex gap-2"><button id="progAtras" class="btn-ghost" style="min-height:52px">‹ Emergencias</button>
+          <button id="progGuardar" class="btn-primary flex-1" style="min-height:52px" ${progCompleta() ? "" : "disabled"}>${P.guardando ? "Generando PDF…" : "Guardar y generar PDF"}</button></div>
+        <div id="progMsg" class="text-sm text-center px-3 pb-4" style="color:var(--danger)">${escA(P.msg || "")}</div>`;
+      box.querySelectorAll(".pgIn").forEach(inp => {
+        inp.oninput = () => {
+          const f = P.filas[inp.dataset.k]; f[inp.dataset.c] = inp.value; P.tocado = true;
+          if (inp.dataset.c === "sector") {
+            const m = (D.sectores || {})[inp.value.trim()];
+            if (m) { const card = inp.closest(".pg-u");
+              if (!f.centro || f._autoC) { f.centro = m.centro || ""; f._autoC = true; card.querySelector('[data-c="centro"]').value = f.centro; }
+              if (!f.distrito || f._autoD) { f.distrito = m.distrito || ""; f._autoD = true; card.querySelector('[data-c="distrito"]').value = f.distrito; } }
+          } else if (inp.dataset.c === "centro") f._autoC = false; else if (inp.dataset.c === "distrito") f._autoD = false;
+          const card = inp.closest(".pg-u"), falta = !f.sector || !f.centro || !f.distrito; card.classList.toggle("falta", falta); card.classList.toggle("lista", !falta);
+          document.getElementById("progGuardar").disabled = !progCompleta();
+        };
+      });
+      document.getElementById("progAtras").onclick = () => { P.paso = 1; progPintar(); window.scrollTo(0, 0); };
+      document.getElementById("progGuardar").onclick = progGuardar;
+      return;
+    }
+    // paso 3: listo
+    const R = P.resultado || {};
+    box.innerHTML = `${pasos}
+      <div class="card p-4 m-3 text-center">
+        <div style="width:56px;height:56px;border-radius:50%;background:#DDF3E7;color:#12813F;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:4px auto 10px">✓</div>
+        <div style="font-size:20px;font-weight:800;color:var(--brand-dark)">Programación del ${escA(R.fecha || D.fecha)} generada</div>
+        <div class="text-sm mt-1" style="color:var(--ink-soft)">${unidades.length} unidades programadas · ${R.nEmergencias || 0} emergencias asignadas.${R.correo ? " PDF enviado a <b>" + escA(R.correo) + "</b>." : ""}</div>
+        ${R.enlace ? `<a class="btn-primary w-full mt-3" style="display:block;text-align:center;text-decoration:none;min-height:50px;line-height:50px" href="${escA(R.enlace)}" target="_blank" rel="noopener">📄 Ver PDF</a>` : ""}
+        <div class="flex gap-2 mt-3"><button id="progEditar" class="btn-ghost w-full">✏️ Editar la programación</button><button id="progSalir" class="btn-ghost w-full">Inicio</button></div>
+      </div>`;
+    document.getElementById("progEditar").onclick = () => { P.paso = 2; progPintar(); };
+    document.getElementById("progSalir").onclick = () => salirVistaGis();
+  }
+  function progFilaEm(f, conLab) {
+    return `<div class="pg-em"><div><b>NIS ${escA(f.nis || "—")}</b> · SGIO ${escA(f.cod)}${conLab ? " · " + escA(f.lab) : ""}${f.tipo === "hoy" ? ` <span class="pg-chip ok">atendida hoy</span>` : ""}</div>
+      <div class="text-xs">Sector ${escA(f.sector || "—")} · ${escA(f.centro || "—")} · ${escA(f.distrito || "—")}${f.localidad ? " · " + escA(f.localidad) : ""}</div>
+      <div class="text-xs" style="color:var(--ink-soft)">${escA(f.direccion || "")}</div></div>`;
+  }
+  function progCompleta() {
+    const P = state.prog, D = P.datos; if (!D) return false;
+    return (D.unidades || []).length > 0 && D.unidades.every(u => { const f = P.filas[progKey(u)] || {}; return f.sector && f.centro && f.distrito; });
+  }
+  async function progGuardar() {
+    const P = state.prog, D = P.datos; if (P.guardando || !progCompleta()) return;
+    if (!enLinea()) { P.msg = "Necesitas internet para generar el PDF."; progPintar(); return; }
+    P.guardando = true; P.msg = ""; progPintar();
+    try {
+      const filas = D.unidades.map(u => { const f = P.filas[progKey(u)]; return { etiqueta: u.etiqueta, codigo: u.codigo, placa: u.placa, sector: f.sector.trim(), centro: f.centro.trim(), distrito: f.distrito.trim(), localidad: (f.localidad || "").trim(), direccion: (f.direccion || "").trim() }; });
+      const r = await rdApi("prog_guardar", { filas });
+      P.resultado = r; P.paso = 3;
+      D.programacion = { filas, enlace: r.enlace, actualizadoEn: r.actualizadoEn };
+      toast("Programación guardada ✅");
+    } catch (e) {
+      P.msg = msgError(e);
+      if (/sin asignar/i.test(P.msg)) { P.paso = 1; P.datos = null; P.msg = ""; toast("Apareció una emergencia sin asignar: revisa la parte 1", true); progCargar(); P.guardando = false; return; }
+    }
+    P.guardando = false; progPintar(); window.scrollTo(0, 0);
+  }
+  function progEstilos() {
+    return `<style>
+      .pg-pasos{display:flex;gap:6px;padding:12px 12px 0}.pg-pasos span{flex:1;text-align:center;font-size:12px;font-weight:800;padding:8px 4px;border-radius:10px;background:#EEF2F6;color:#5B6B7B}
+      .pg-pasos span.on{background:var(--brand,#0A4D8C);color:#fff}.pg-pasos span.ok{background:#DDF3E7;color:#12813F}
+      .pg-fecha{padding:10px 14px 0;font-size:14px;color:var(--ink)}.pg-chip{display:inline-block;font-size:11px;font-weight:700;background:#EEF2F6;border-radius:999px;padding:2px 9px;color:#5B6B7B;margin-left:4px}.pg-chip.ok{background:#DDF3E7;color:#12813F}
+      .pg-alerta{margin:12px;background:#FBE0DD;border:1.5px solid #E5A09A;color:#8E2019;border-radius:14px;padding:12px;font-size:13.5px}
+      .pg-sa{background:#fff;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px;color:var(--ink)}
+      .pg-ok{margin:12px;background:#DDF3E7;border:1.5px solid #9AD6B2;color:#12613B;border-radius:14px;padding:12px;font-size:13.5px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+      .pg-u{border:1.5px solid var(--line,#E2E8F0);border-radius:12px;padding:10px;margin-bottom:10px;background:#fff}
+      .pg-u.falta{border-color:#F3C77A;background:#FFFBF2}.pg-u.lista{border-color:#9AD6B2}
+      .pg-u-h{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}.pg-u-h b{font-size:15px;color:var(--brand-dark)}.pg-u-h span{font-size:12px;color:#5B6B7B}
+      .pg-em{border-top:1px solid #EEF2F6;padding:7px 0;font-size:13.5px}.pg-em:first-of-type{border-top:0}.pg-vacio{font-size:12.5px;color:#9AA7B4;padding:4px 0}
+      .pg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pg-grid label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:#5B6B7B}
+      .pg-grid input{border:1.5px solid var(--line,#E2E8F0);border-radius:10px;padding:10px;font-size:15px;font-family:inherit;width:100%;background:#fff;color:var(--ink)}
+      .pg-grid .pg-w{grid-column:1/-1}
+      @media(min-width:700px){.pg-grid{grid-template-columns:repeat(5,1fr)}.pg-grid .pg-w{grid-column:auto}}
+    </style>`;
   }
   /* ================= FORMULARIO: VERIFICACIÓN DE VEHÍCULOS (DGMFO0029 v3) ================= */
   const VEH_CHK = [
@@ -5950,6 +6117,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (state.vista === "VERIF_VEHICULOS") { renderVehiculos(); return; }
     else if (state.vista === "BUSCADOR_REG") { renderBuscador(); return; }
     else if (state.vista === "GPFO0515") { renderGpfo0515(); return; }
+    else if (state.vista === "GPFO0525") { renderProgramacion(); return; }
     else renderLaboratorio();
     const v = document.getElementById("gisVolver"); if (v) v.onclick = () => salirVistaGis();
   }
