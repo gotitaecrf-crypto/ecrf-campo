@@ -5747,27 +5747,39 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     </style>`;
   }
   /* ================= FORMULARIO: VERIFICACIÓN DE VEHÍCULOS (DGMFO0029 v3) ================= */
+  // Secciones en el mismo orden y con la misma numeración que el formato DGMFO0029 v3 (Excel). tipo: chk (✓), sino (Sí/No), ai (A/I)
   const VEH_CHK = [
-    { id: "doc", t: "DOCUMENTOS", items: ["SOAT", "Brevete del chofer", "Revisión técnica vigente", "Tarjeta de propiedad", "Otro"] },
-    { id: "todo", t: "PARA TODO VEHÍCULO", items: ["Sistema de Dirección", "Sistema de Frenos", "Alarma de Retroceso", "Cinturón de Seguridad", "Sistema Hidráulico", "Espejos", "Llantas", "Espárragos y Tuercas", "Botiquín", "Luces", "Limpiaparabrisas", "Aro y Pestaña", "Claxon", "Panel de Controles", "Asientos", "Extintor", "Vidrios de Ventanas", "Suspensión", "Guardabarro", "Calzas de Seguridad", "Estribos", "Triángulo y cono de seguridad", "Sistema de escape", "Mangueras hidráulicas", "Orden y Limpieza"] },
-    { id: "buses", t: "BUSES Y CAMIONETAS", items: ["Compresora - Sistema de Aire", "Sistema Freno de Emergencia", "Pértiga", "Radio de Comunicación"] },
-    { id: "cisterna", t: "CAMIÓN CISTERNA / HIDROJET Y PLATAFORMAS", items: ["Sistema Freno de Emergencia", "Compresora - Sistema de Aire", "Descarga a Tierra", "Válvulas", "Sistema de Tornamesa", "Acoples - Sistema de Frenos", "Acoples - Sistema Eléctrico", "Escaleras y Barandas", "Gatos Mecánicos de Estacionamiento"] },
-    { id: "camaratv", t: "CÁMARA TV", items: ["Remolque", "Llantas", "Bocamaza", "Rueda Guía, Sproket", "Pines y Bocinas", "Luces de seguridad", "Amortiguación"] },
-    { id: "herr", t: "HERRAMIENTAS", items: ["Gata y palanca", "Llave francesa", "Llave stilson", "Llave de ruedas", "Llanta de repuesto", "Otro (linterna u otros)"] },
-    { id: "cargador", t: "CARGADOR FRONTAL", items: ["Sistema Freno de Emergencia", "Botellas Hidráulicas", "Cuchara y Dientes", "Pines y Bocinas"] },
-    { id: "excav", t: "EXCAVADORA / RETROEXCAVADORA", items: ["Rueda Guía, Sproket", "Botellas Hidráulicas", "Mandos Finales", "Orugas y Rodillos", "Tornamesa", "Pines del Cucharón", "Zapatas"] },
-    { id: "motoniv", t: "MOTONIVELADORA", items: ["Sistema Freno de Emergencia", "Sistema Hidráulico de Tornamesa y Dirección", "Articulación de Escarificador", "Balancín de Dirección"] },
-    { id: "volq", t: "VOLQUETES", items: ["Sistema Freno de Emergencia", "Compresora - Sistema de Aire", "Pin y Seguro de Tolva", "Pines - Pistón de Levante", "Compuerta"] },
-    { id: "gruas", t: "GRÚAS", items: ["Plumas o Brazos", "Estabilizadores", "Gancho de Levante", "Lengüeta de Seguridad de Gancho", "Válvula de Seguridad", "Diagrama de Carga", "Diagrama de Señales"] },
-    { id: "rodillo", t: "RODILLO", items: ["Rola"] }
+    { id: "doc", t: "DOCUMENTOS", tipo: "chk", items: ["SOAT", "Brevete del chofer", "Revisión técnica vigente", "Tarjeta de propiedad", "Otro"] },
+    { id: "todo", t: "PARA TODO VEHICULO", tipo: "chk", items: ["Sistema de Dirección", "Sistema de Frenos", "Alarma de Retroceso", "Cinturón de Seguridad", "Sistema Hidráulico", "Espejos", "Llantas", "Espárragos y Tuercas", "Botiquín", "Luces", "Limpiaparabrisas", "Aro y Pestaña", "Claxon", "Panel de Controles", "Asientos", "Extintor", "Vidrios de Ventanas", "Suspensión", "Guardabarro", "Calzas de Seguridad", "Estribos", "Orden y Limpieza", "Triangulo y cono de seguridad", "Sistema de escape", "Mangueras hidraulicas"] },
+    { id: "amb", t: "CONSIDERACIONES AMBIENTALES PARA TODO VEHICULO", tipo: "sino", items: ["Derrame de lubricantes sobre el suelo", "Derrame de combustible sobre el suelo", "Derrame antes de encender", "Derrame después de encender", "Cuenta y utiliza bandeja metálica para contención de derrames", "Recoge y dispone los residuos (1)"], nota: "(1): Según DGMPC006 Plan de Contingencia Derrame de Residuos" },
+    { id: "buses", t: "BUSES Y CAMIONETAS", tipo: "chk", items: ["Compresora - Sistema de Aire", "Sistema Freno de Emergencia", "Pértiga", "Radio de Comunicación"] },
+    { id: "cisterna", t: "CAMION CISTERNA/HIDROJET Y PLATAFORMAS", tipo: "chk", items: ["Sistema Freno de Emergencia", "Compresora - Sistema de Aire", "Descarga a Tierra", "Válvulas", "Sistema de Tornamesa", "Acoples - Sistema de Frenos", "Acoples - Sistema Eléctrico", "Escaleras y Barandas", "Gatos Mecánicos de Estacionamiento"] },
+    { id: "camaratv", t: "CAMARA TV", tipo: "chk", items: ["Remolque", "Llantas", "Bocamaza", "Rueda Guía, Sproket", "Pines y Bocinas", "Luces de seguridad", "Amortiguación"] },
+    { id: "herr", t: "HERRAMIENTAS", tipo: "chk", items: ["Gata y palanca", "Llave francesa", "Llave stilson", "Llave de ruedas", "Llanta de repuesto", "Otro (linterna u otros)"] },
+    { id: "verif", t: "VERIFICAR PARA TODO VEHICULO", tipo: "ai", items: ["Nivel del liquido del radiador", "Nivel de aceite de motor", "Nivel de aceite hidrolina", "Nivel de liquido de freno", "Nivel de combustible", "Fugas de agua / aire"], nota: "Nota: A = Adecuado / I = Inadecuado" },
+    { id: "cargador", t: "CARGADOR FRONTAL", tipo: "chk", items: ["Sistema Freno de Emergencia", "Botellas Hidráulicas", "Cuchara y Dientes", "Pines y Bocinas"] },
+    { id: "excav", t: "EXCAVADORA / RETROEXCAVADORA", tipo: "chk", items: ["Rueda Guía, Sproket", "Botellas Hidráulicas", "Mandos Finales", "Orugas y Rodillos", "Tornamesa", "Pines del Cucharón", "Zapatas"] },
+    { id: "motoniv", t: "MOTONIVELADORA", tipo: "chk", items: ["Sistema Freno de Emergencia", "Sistema Hidráulico de Tornamesa y Dirección", "Articulación de Escarificador", "Balancín de Dirección"] },
+    { id: "volq", t: "VOLQUETES", tipo: "chk", items: ["Sistema Freno de Emergencia", "Compresora - Sistema de Aire", "Pin t Seguro de Tolva", "Pines - Pistón de Levante", "Compuerta"] },
+    { id: "gruas", t: "GRUAS", tipo: "chk", items: ["Plumas o Brazos", "Estabilizadores", "Gancho de Levante", "Lengüeta de Seguridad de Gancho", "Válvula de Seguridad", "Diagrama de Carga", "Diagrama de Señales"] },
+    { id: "rodillo", t: "RODILLO", tipo: "chk", items: ["Rola"] }
   ];
-  const VEH_AMB = ["Derrame de lubricantes sobre el suelo", "Derrame de combustible sobre el suelo", "Derrame antes de encender", "Derrame después de encender", "Cuenta y utiliza bandeja metálica para contención de derrames", "Recoge y dispone los residuos (según DGMPC006)"];
-  const VEH_VERIF = ["Nivel del líquido del radiador", "Nivel de aceite de motor", "Nivel de aceite hidrolina", "Nivel de líquido de freno", "Nivel de combustible", "Fugas de agua / aire"];
-  const VEH_ENC = [["centro", "Centro de Servicio / Sede"], ["gerencia", "Gerencia"], ["equipo", "Equipo"], ["kilometraje", "Kilometraje"], ["lugar", "Lugar de inspección"], ["actividad", "Actividad"], ["tipoveh", "Tipo de Vehículo / Maquinaria"], ["interno", "N° Interno"], ["conductor", "Conductor del Veh./Maq."], ["fichadni", "Ficha/DNI conductor"], ["responsable", "Responsable de Grupo / Supervisor"], ["fichaResp", "Ficha N° responsable"], ["clase", "Clase (brevete)"], ["categoria", "Categoría (brevete)"]];
+  const VEH_ENC = [["centro", "Centro de Servicio / Sede"], ["gerencia", "Gerencia"], ["equipo", "Equipo"], ["kilometraje", "Kilometraje"], ["lugar", "Lugar de inspección"], ["actividad", "Actividad"], ["tipoveh", "Tipo de Vehículo / Maquinaria"], ["interno", "N° Interno"], ["conductor", "Conductor del Veh./Maq."], ["fichadni", "Ficha N° / N° DNI"], ["responsable", "Responsable de Grupo / Supervisor"], ["fichaResp", "Ficha N° responsable"], ["clase", "Clase (brevete)"], ["categoria", "Categoría (brevete)"]];
+  const VEH_DEFECTO = { centro: "Medidores", gerencia: "GPDP", equipo: "ECRF", actividad: "Detección de fugas no visibles" };
+  // Placas de Cuadrillas Fugas (laboratorios y camionetas) para el desplegable; se guardan en el celular al abrir el formulario
+  function vehPlacas() { try { const t = JSON.parse(localStorage.getItem("ecrf_cq_placas") || "null"); if (Array.isArray(t)) return t; } catch (e) {} return []; }
+  async function vehCargarPlacas() {
+    if (!enLinea()) return;
+    try {
+      const r = await rdApi("cq_datos");
+      const lista = (r.cuadrillas || []).filter(c => c.activo !== false && c.placa).map(c => ({ placa: String(c.placa).toUpperCase(), tipo: c.tipo === "CAMIONETA" ? "Camioneta 4x4" : "Camioneta laboratorio", codigo: c.codigo || "", unidad: c.unidad || "", nombre: c.nombre || "", tecnico: c.tecnico || "", conductor: c.conductor || "", empresa: c.empresa || "", interno: c.interno || "" }));
+      if (lista.length) { localStorage.setItem("ecrf_cq_placas", JSON.stringify(lista)); if (state.vista === "VERIF_VEHICULOS" && state.vehVista === "form") renderVehForm(); }
+    } catch (e) {}
+  }
   let vehC1 = null, vehC2 = null;   // contextos de las firmas
 
   function vehInit() {
-    if (!state.veh) state.veh = { id: "", placa: "", datos: {}, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {} };
+    if (!state.veh) state.veh = { id: "", placa: "", datos: { ...VEH_DEFECTO }, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {}, hora: nowHM() };
     return state.veh;
   }
   function vehFirmaFile(dataUrl) {   // dataURL -> File para marca de agua/guardado (no se usa marca de agua en firmas)
@@ -5817,7 +5829,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       </div></div>
       <div style="height:20px"></div>`;
     document.getElementById("vhVolver").onclick = () => { state.vehVista = "lista"; abrirModulo(""); };
-    document.getElementById("vhNueva").onclick = () => { state.veh = null; vehInit(); state.vehVista = "form"; renderVehiculos(); };
+    document.getElementById("vhNueva").onclick = () => { state.veh = null; vehInit(); state.vehVista = "form"; renderVehiculos(); vehCargarPlacas(); };
     app.querySelectorAll("[data-firmar]").forEach(b => b.onclick = () => vehAbrirFirmar(b.dataset.firmar));
     app.querySelectorAll("[data-editar]").forEach(b => b.onclick = () => vehAbrirEditar(b.dataset.editar));
     if (!L) vehCargarLista().then(() => { if (state.vista === "VERIF_VEHICULOS" && state.vehVista === "lista") renderVehLista(); });
@@ -5830,7 +5842,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const g = r.reg;
       state.veh = { id: g.id, placa: g.placa || "", datos: g.datos || {}, chk: g.chk || {}, sino: g.sino || {}, ai: g.ai || {}, operar: g.operar || "", autoriz: g.autoriz || "",
         mantFecha: g.mantFecha || "", mantDoc: g.mantDoc || "", obs: (g.obs && g.obs.length) ? g.obs : [""], med: (g.med && g.med.length) ? g.med : [{}],
-        fotos: (g.fotos || []).map(f => ({ id: f.id, titulo: f.titulo || "", url: f.b64 || "" })), firmas: { f1: g.firmaConductor || "" }, fecha: g.fecha };
+        fotos: (g.fotos || []).map(f => ({ id: f.id, titulo: f.titulo || "", url: f.b64 || "" })), firmas: { f1: g.firmaConductor || "" }, fecha: g.fecha, hora: g.hora || "" };
       state.vehVista = "form"; renderVehiculos();
     } catch (e) { toast(msgError(e), true); }
   }
@@ -5886,22 +5898,28 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const v = vehInit();
     const app = document.getElementById("app");
     const enc = n => `<div class="f"><label>${escA(VEH_ENC.find(e => e[0] === n)[1])}</label><input data-enc="${n}" value="${escA(v.datos[n] || "")}" ${n === "kilometraje" ? 'inputmode="numeric"' : ""}></div>`;
+    const num = i => (i + 1) + ". ";
     const chkRows = g => g.items.map((it, i) => {
       const val = (v.chk[g.id] || {})[i];
-      return `<div class="vh-item ${val ? "" : "off"}"><div class="vh-nm">${escA(it)}</div>
-        <button class="vh-chk ${val ? "on" : ""}" data-chk="${g.id}" data-i="${i}" aria-label="estado">${val ? "✓" : "—"}</button></div>`;
+      const extra = g.id === "doc" && i === 1 ? `<div class="vh-grid2" style="grid-column:1/-1;margin:4px 0 2px 14px">${enc("clase")}${enc("categoria")}</div>` : "";
+      return `<div class="vh-item ${val ? "" : "off"}" style="flex-wrap:wrap"><div class="vh-nm">${num(i)}${escA(it)}</div>
+        <button class="vh-chk ${val ? "on" : ""}" data-chk="${g.id}" data-i="${i}" aria-label="estado">${val ? "✓" : "—"}</button>${extra}</div>`;
     }).join("");
-    const sinoRows = VEH_AMB.map((it, i) => {
+    const sinoRows = g => g.items.map((it, i) => {
       const val = v.sino[i];
-      return `<div class="vh-item"><div class="vh-nm">${escA(it)}</div><div class="vh-sino">
+      return `<div class="vh-item"><div class="vh-nm">${num(i)}${escA(it)}</div><div class="vh-sino">
         <button class="si ${val === "si" ? "on" : ""}" data-sino="${i}" data-v="si">SÍ</button>
         <button class="no ${val === "no" ? "on" : ""}" data-sino="${i}" data-v="no">NO</button></div></div>`;
     }).join("");
-    const aiRows = VEH_VERIF.map((it, i) => {
+    const aiRows = g => g.items.map((it, i) => {
       const val = v.ai[i] || "";
-      return `<div class="vh-item"><div class="vh-nm">${escA(it)}</div><div class="vh-ai">
+      return `<div class="vh-item"><div class="vh-nm">${num(i)}${escA(it)}</div><div class="vh-ai">
         <select data-ai="${i}"><option value="">—</option><option value="A" ${val === "A" ? "selected" : ""}>A (Adecuado)</option><option value="I" ${val === "I" ? "selected" : ""}>I (Inadecuado)</option></select></div></div>`;
     }).join("");
+    const grupo = g => {
+      const cuerpo = g.tipo === "sino" ? sinoRows(g) : g.tipo === "ai" ? aiRows(g) : chkRows(g);
+      return sec(g.t, g.tipo === "sino" ? "Sí / No" : g.tipo === "ai" ? "A / I" : "✓ / —", cuerpo + (g.nota ? `<div class="vh-hint" style="margin-top:6px">${escA(g.nota)}</div>` : ""));
+    };
     const sec = (titulo, tag, cuerpo) => `<div class="vh-sec"><h3>${titulo}${tag ? `<span class="vh-tag">${tag}</span>` : ""}</h3><div class="vh-pad">${cuerpo}</div></div>`;
     const obsRows = v.obs.map((o, i) => `<div class="f"><textarea data-obs="${i}" placeholder="Observación...">${escA(o || "")}</textarea></div>`).join("");
     const medRows = v.med.map((m, i) => `<div class="vh-med"><div class="vh-n">Medida ${i + 1}</div>
@@ -5916,19 +5934,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
     app.innerHTML = `${vehEstilos()}${vehTop(v.id ? "Editando · " + (v.placa || "") : "Etapa 1 · llenado en campo")}
       ${v.id ? `<div class="vh-aviso">Estás corrigiendo una verificación pendiente de firma (${escA(v.fecha || "")}). Al guardar se reemplazan los datos.</div>` : ""}
-      ${sec("DATOS DEL VEHÍCULO", "", `
-        <div class="f"><label>N° de Placa</label><input id="vhPlaca" value="${escA(v.placa || "")}" placeholder="Ej. ABC-123" style="font-weight:700;text-transform:uppercase"></div>
-        <div class="vh-grid2">${VEH_ENC.slice(0, 12).map(e => enc(e[0])).join("")}</div>
-        <div class="vh-hint">La placa es el identificador. Si existe en cuadrillas, se autocompletan los datos; si no, se llenan a mano.</div>`)}
-      ${VEH_CHK.map(g => g.id === "doc"
-        ? sec(g.t, "✓ / —", chkRows(g) + `<div class="vh-grid2" style="margin-top:8px">${enc("clase")}${enc("categoria")}</div>`)
-        : g.id === "camaratv"
-          ? sec(g.t, "✓ / —", chkRows(g)) + sec("CONSIDERACIONES AMBIENTALES", "Sí / No", sinoRows) + sec("VERIFICAR PARA TODO VEHÍCULO", "A / I", aiRows)
-          : sec(g.t, "✓ / —", chkRows(g))).join("")}
-      ${sec("MANTENIMIENTO", "", `
+      ${sec("DATOS DEL VEHÍCULO", "", (() => {
+        const placas = vehPlacas(), enLista = placas.some(x => x.placa === (v.placa || "").toUpperCase());
+        const otra = !!v.placa && !enLista;
+        return `
+        <div class="f"><label>N° de Placa</label>
+          <select id="vhPlacaSel">
+            <option value="">Elige la placa…</option>
+            ${placas.map(x => `<option value="${escA(x.placa)}" ${x.placa === (v.placa || "").toUpperCase() ? "selected" : ""}>${escA(x.placa)} · ${escA(x.tipo)}${x.unidad ? " · " + escA(x.unidad) : ""}${x.tecnico || x.conductor ? " · " + escA(x.tecnico || x.conductor) : ""}</option>`).join("")}
+            <option value="__otra" ${otra ? "selected" : ""}>Otra placa…</option>
+          </select></div>
+        <div class="f" id="vhPlacaOtraBox" style="${otra ? "" : "display:none"}"><label>Escribe la placa</label><input id="vhPlaca" value="${escA(otra ? v.placa : "")}" placeholder="Ej. ABC-123" style="font-weight:700;text-transform:uppercase"></div>
+        ${!placas.length ? `<div class="vh-hint">Las placas de Cuadrillas Fugas se cargan al tener internet.</div>` : ""}
+        <div class="vh-grid2"><div class="f"><label>Fecha</label><input class="vh-ro" value="${escA(v.fecha || new Date().toLocaleDateString("es-PE"))}" readonly></div><div class="f"><label>Hora</label><input class="vh-ro" value="${escA(v.hora || "")}" readonly></div></div>
+        <div class="vh-grid2">${VEH_ENC.slice(0, 12).map(e => enc(e[0])).join("")}</div>`; })())}
+      ${VEH_CHK.map(grupo).join("")}
+      ${sec("MANTENIMIENTO A LA UNIDAD", "", `
         <div class="f"><label>Último mantenimiento realizado a la unidad</label><input type="date" id="vhMantFecha" value="${escA(v.mantFecha || "")}"></div>
         <div class="f"><label>Documento que acredite el mantenimiento</label><input id="vhMantDoc" value="${escA(v.mantDoc || "")}" placeholder="N° de documento / referencia"></div>`)}
-      ${sec("CONDICIONES PARA OPERAR", "", `<div class="vh-pick" id="vhOperar">
+      ${sec("CONDICIONES PARA OPERAR (ESTADO)", "", `<div class="vh-hint" style="margin-bottom:6px">Marque la opción correcta terminada la verificación.</div><div class="vh-pick" id="vhOperar">
         <button class="good ${v.operar === "op" ? "on" : ""}" data-v="op">✓ Operativo</button>
         <button class="badb ${v.operar === "no" ? "on" : ""}" data-v="no">✗ No operativo</button></div>`)}
       ${sec("AUTORIZACIÓN DEL RESPONSABLE", "", `<div class="vh-hint">¿Autoriza el uso del vehículo?</div><div class="vh-pick" id="vhAutoriz">
@@ -5953,9 +5977,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function activarVehiculos() {
     const v = state.veh, app = document.getElementById("app");
     document.getElementById("vhVolver").onclick = () => { if (confirm("¿Salir del formulario? Se perderá lo no guardado.")) { state.veh = null; state.vehVista = "lista"; renderVehiculos(); } };
-    const placa = document.getElementById("vhPlaca");
+    const placa = document.getElementById("vhPlaca"), sel = document.getElementById("vhPlacaSel"), otraBox = document.getElementById("vhPlacaOtraBox");
     placa.oninput = () => { v.placa = placa.value.toUpperCase(); };
     placa.onblur = () => vehAutocompletar(v.placa);
+    sel.onchange = () => {
+      if (sel.value === "__otra") { otraBox.style.display = ""; v.placa = placa.value.toUpperCase(); placa.focus(); return; }
+      otraBox.style.display = "none"; v.placa = sel.value; if (v.placa) vehAutocompletar(v.placa);
+    };
     app.querySelectorAll("[data-enc]").forEach(inp => inp.oninput = () => { v.datos[inp.dataset.enc] = inp.value; });
     app.querySelectorAll("[data-chk]").forEach(b => b.onclick = () => {
       const g = b.dataset.chk, i = +b.dataset.i; v.chk[g] = v.chk[g] || {};
@@ -6006,13 +6034,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function vehAutocompletar(placa) {
     placa = (placa || "").trim().toUpperCase(); if (!placa) return;
     try {
-      const lista = (state.cuadrillas || []).concat(state.cqLista || []);
-      const veh = lista.find(c => String(c.placa || "").toUpperCase() === placa);
+      const veh = vehPlacas().find(c => String(c.placa || "").toUpperCase() === placa);
       if (veh) { const v = state.veh;
-        if (veh.tipo) v.datos.tipoveh = v.datos.tipoveh || veh.tipo;
-        if (veh.interno) v.datos.interno = v.datos.interno || veh.interno;
-        if (veh.conductor) v.datos.conductor = v.datos.conductor || veh.conductor;
-        if (veh.centro) v.datos.centro = v.datos.centro || veh.centro;
+        if (veh.tipo) v.datos.tipoveh = veh.tipo;
+        if (veh.interno || veh.codigo) v.datos.interno = veh.interno || veh.codigo;
+        if (veh.conductor || veh.tecnico) v.datos.conductor = veh.conductor || veh.tecnico;
         toast("Datos del vehículo autocompletados"); renderVehForm();
       }
     } catch (e) {}
@@ -6027,23 +6053,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       // fotos: las ya subidas van con su id; las nuevas, en base64
       const fotos = [];
       for (const f of v.fotos) { if (f.id) fotos.push({ id: f.id, titulo: f.titulo || "" }); else if (f.blob) fotos.push({ titulo: f.titulo || "", b64: await blobB64(f.blob) }); }
-      const secciones = [];
-      VEH_CHK.forEach(g => {
-        const filas = g.items.map((it, i) => ({ n: it, v: (v.chk[g.id] || {})[i] ? "✓" : "—" }));
-        if (g.id === "doc") { filas.push({ n: "Clase (brevete)", v: v.datos.clase || "—" }); filas.push({ n: "Categoría (brevete)", v: v.datos.categoria || "—" }); }
-        secciones.push({ t: g.t, filas });
-        if (g.id === "camaratv") {
-          secciones.push({ t: "CONSIDERACIONES AMBIENTALES", filas: VEH_AMB.map((it, i) => ({ n: it, v: v.sino[i] === "si" ? "Sí" : v.sino[i] === "no" ? "No" : "—" })) });
-          secciones.push({ t: "VERIFICAR PARA TODO VEHÍCULO", filas: VEH_VERIF.map((it, i) => ({ n: it, v: v.ai[i] === "A" ? "A (Adecuado)" : v.ai[i] === "I" ? "I (Inadecuado)" : "—" })) });
-        }
-      });
+      const secciones = VEH_CHK.map(g => ({ id: g.id, t: g.t, tipo: g.tipo, nota: g.nota || "", filas: g.items.map((it, i) => ({
+        n: (i + 1) + ". " + it,
+        v: g.tipo === "sino" ? (v.sino[i] === "si" ? "Sí" : v.sino[i] === "no" ? "No" : "") : g.tipo === "ai" ? (v.ai[i] || "") : ((v.chk[g.id] || {})[i] ? "✓" : "")
+      })) }));
       const datosLbl = VEH_ENC.filter(e => e[0] !== "clase" && e[0] !== "categoria").map(e => ({ n: e[1], v: v.datos[e[0]] || "—" }));
       const payload = {
         id: v.id || "", placa: v.placa || "", datos: v.datos, chk: v.chk, sino: v.sino, ai: v.ai,
         operar: v.operar, autoriz: v.autoriz, mantFecha: v.mantFecha, mantDoc: v.mantDoc,
         obs: v.obs.filter(x => x && x.trim()), med: v.med.filter(m => m && (m.medida || m.plazo || m.resp)),
-        firmas: { f1: v.firmas.f1 || "" }, fotos, operario: state.operario, fecha: new Date().toLocaleDateString("es-PE"),
-        hora: new Date().toLocaleTimeString("es-PE"),
+        firmas: { f1: v.firmas.f1 || "" }, fotos, operario: state.operario, fecha: v.fecha || new Date().toLocaleDateString("es-PE"),
+        hora: v.hora || nowHM(),
         secciones, datosLbl,
         operarTxt: v.operar === "op" ? "OPERATIVO" : v.operar === "no" ? "NO OPERATIVO" : "—",
         autorizTxt: v.autoriz === "si" ? "SÍ" : v.autoriz === "no" ? "NO" : "—"
