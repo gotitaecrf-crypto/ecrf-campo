@@ -5804,7 +5804,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   let vehC1 = null, vehC2 = null;   // contextos de las firmas
 
   function vehInit() {
-    if (!state.veh) state.veh = { id: "", placa: "", datos: { ...VEH_DEFECTO }, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {}, hora: nowHM() };
+    if (!state.veh) state.veh = { id: "", placa: "", datos: { ...VEH_DEFECTO }, chk: {}, sino: {}, ai: {}, operar: "", autoriz: "", mantFecha: "", mantDoc: "", obs: [""], med: [{}], fotos: [], firmas: {}, hora: nowHM(), fechaISO: todayISO() };
     return state.veh;
   }
   function vehFirmaFile(dataUrl) {   // dataURL -> File para marca de agua/guardado (no se usa marca de agua en firmas)
@@ -5867,7 +5867,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const g = r.reg;
       state.veh = { id: g.id, placa: g.placa || "", datos: g.datos || {}, chk: g.chk || {}, sino: g.sino || {}, ai: g.ai || {}, operar: g.operar || "", autoriz: g.autoriz || "",
         mantFecha: g.mantFecha || "", mantDoc: g.mantDoc || "", obs: (g.obs && g.obs.length) ? g.obs : [""], med: (g.med && g.med.length) ? g.med : [{}],
-        fotos: (g.fotos || []).map(f => ({ id: f.id, titulo: f.titulo || "", url: f.b64 || "" })), firmas: { f1: g.firmaConductor || "" }, fecha: g.fecha, hora: g.hora || "" };
+        fotos: (g.fotos || []).map(f => ({ id: f.id, titulo: f.titulo || "", url: f.b64 || "" })), firmas: { f1: g.firmaConductor || "" }, fecha: g.fecha, hora: (g.hora || "").slice(0, 5),
+        fechaISO: (() => { const p = String(g.fecha || "").split("/"); return p.length === 3 ? p[2] + "-" + p[1] + "-" + p[0] : todayISO(); })() };
       state.vehVista = "form"; renderVehiculos();
     } catch (e) { toast(msgError(e), true); }
   }
@@ -5966,12 +5967,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="f"><label>N° de Placa</label>
           <select id="vhPlacaSel">
             <option value="">Elige la placa…</option>
-            ${placas.map(x => `<option value="${escA(x.placa)}" ${x.placa === (v.placa || "").toUpperCase() ? "selected" : ""}>${escA(x.placa)} · ${escA(x.tipo)}${x.unidad ? " · " + escA(x.unidad) : ""}${x.tecnico || x.conductor ? " · " + escA(x.tecnico || x.conductor) : ""}</option>`).join("")}
+            ${placas.map(x => `<option value="${escA(x.placa)}" ${x.placa === (v.placa || "").toUpperCase() ? "selected" : ""}>${escA(x.placa)}</option>`).join("")}
             <option value="__otra" ${otra ? "selected" : ""}>Otra placa…</option>
           </select></div>
         <div class="f" id="vhPlacaOtraBox" style="${otra ? "" : "display:none"}"><label>Escribe la placa</label><input id="vhPlaca" value="${escA(otra ? v.placa : "")}" placeholder="Ej. ABC-123" style="font-weight:700;text-transform:uppercase"></div>
         ${!placas.length ? `<div class="vh-hint">Las placas de Cuadrillas Fugas se cargan al tener internet.</div>` : ""}
-        <div class="vh-grid2"><div class="f"><label>Fecha</label><input class="vh-ro" value="${escA(v.fecha || new Date().toLocaleDateString("es-PE"))}" readonly></div><div class="f"><label>Hora</label><input class="vh-ro" value="${escA(v.hora || "")}" readonly></div></div>
+        <div class="vh-grid2"><div class="f"><label>Fecha</label><input type="date" id="vhFecha" value="${escA(v.fechaISO || "")}"></div><div class="f"><label>Hora</label><input type="time" id="vhHora" value="${escA(v.hora || "")}"></div></div>
         <div class="vh-grid2">${VEH_ENC.slice(0, 12).map(e => enc(e[0])).join("")}</div>`; })())}
       ${VEH_CHK.map(grupo).join("")}
       ${sec("MANTENIMIENTO A LA UNIDAD", "", `
@@ -5991,10 +5992,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="vh-frow"><label>Conductor del Veh./Maq.</label><button class="vh-mini" data-clr="1">Borrar</button></div>
         <canvas class="vh-firma" id="vhF1"></canvas>
         <div class="vh-aviso" style="margin:10px 0 0">✍️ La firma del <b>Responsable de Grupo / Supervisor</b> se toma en la oficina (etapa 2), desde la tarjeta pendiente de este registro.</div>`)}
-      ${sec("CONFORMIDAD", "", `
-        <div class="f"><label>Responsable de la verificación</label><input class="vh-ro" value="${escA(state.operario || "")}" readonly></div>
-        <div class="f"><label>Fecha</label><input class="vh-ro" value="${escA(v.fecha || new Date().toLocaleDateString("es-PE"))}" readonly></div>
-        <div class="vh-hint">Se toman del usuario y la fecha del dispositivo (no editables).</div>`)}
       <div style="height:78px"></div>
       <div class="vh-guardar"><button id="vhGuardar">${v.id ? "Guardar cambios (sigue pendiente de firma)" : "Guardar (pendiente de firma del supervisor)"}</button><div id="vhMsg" class="vh-gmsg"></div></div>`;
     activarVehiculos();
@@ -6024,6 +6021,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const campo = k.toLowerCase(); v[campo] = v[campo] === b.dataset.v ? "" : b.dataset.v;
       g.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === v[campo]));
     }); });
+    document.getElementById("vhFecha").oninput = e => v.fechaISO = e.target.value;
+    document.getElementById("vhHora").oninput = e => v.hora = e.target.value;
     document.getElementById("vhMantFecha").oninput = e => v.mantFecha = e.target.value;
     document.getElementById("vhMantDoc").oninput = e => v.mantDoc = e.target.value;
     app.querySelectorAll("[data-obs]").forEach(t => t.oninput = () => { v.obs[+t.dataset.obs] = t.value; });
@@ -6063,7 +6062,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (veh) { const v = state.veh;
         if (veh.tipo) v.datos.tipoveh = veh.tipo;
         if (veh.interno || veh.codigo) v.datos.interno = veh.interno || veh.codigo;
-        if (veh.conductor || veh.tecnico) v.datos.conductor = veh.conductor || veh.tecnico;
+        if (veh.tecnico || veh.conductor) v.datos.conductor = veh.tecnico || veh.conductor;
         toast("Datos del vehículo autocompletados"); renderVehForm();
       }
     } catch (e) {}
@@ -6087,7 +6086,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         id: v.id || "", placa: v.placa || "", datos: v.datos, chk: v.chk, sino: v.sino, ai: v.ai,
         operar: v.operar, autoriz: v.autoriz, mantFecha: v.mantFecha, mantDoc: v.mantDoc,
         obs: v.obs.filter(x => x && x.trim()), med: v.med.filter(m => m && (m.medida || m.plazo || m.resp)),
-        firmas: { f1: v.firmas.f1 || "" }, fotos, operario: state.operario, fecha: v.fecha || new Date().toLocaleDateString("es-PE"),
+        firmas: { f1: v.firmas.f1 || "" }, fotos, operario: state.operario,
+        fecha: (() => { const p = String(v.fechaISO || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : (v.fecha || new Date().toLocaleDateString("es-PE")); })(),
         hora: v.hora || nowHM(),
         secciones, datosLbl,
         operarTxt: v.operar === "op" ? "OPERATIVO" : v.operar === "no" ? "NO OPERATIVO" : "—",
