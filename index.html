@@ -7117,8 +7117,26 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     { k: "nis", n: "NIS (conexiones de la base)" }, { k: "lo", n: "Lotes" },
     { k: "prim", n: "Tuberías primarias" }, { k: "sec", n: "Tuberías secundarias" },
     { k: "cx", n: "Tuberías de conexión" }, { k: "eh", n: "Empalmes de hidrante" },
-    { k: "v", n: "Válvulas del sistema" }, { k: "a", n: "Accesorios" }, { k: "h", n: "Hidrantes" }, { k: "et", n: "Etiquetas (material y diámetro)" }
+    { k: "v", n: "Válvulas del sistema" }, { k: "a", n: "Accesorios" }, { k: "h", n: "Hidrantes" }, { k: "et", n: "Etiquetas (material y diámetro)" },
+    { k: "sector", n: "Límite del sector (solo al buscar por sector)" }
   ];
+  // ---- Sectores: polígonos oficiales del GIS (archivo sectores.json junto a la app), solo se dibujan al buscar por sector ----
+  let SECTORES = null, sectorLayer = null;
+  async function cargarSectores() {
+    if (SECTORES) return SECTORES;
+    try { const c = await IDB.kget("sectores_v1"); if (c && c.features) { SECTORES = c; return c; } } catch (e) {}
+    const r = await fetch("sectores.json?v=1", { cache: "force-cache" });
+    if (!r.ok) throw new Error("No se pudo cargar el archivo de sectores");
+    SECTORES = await r.json();
+    try { await IDB.kput(SECTORES, "sectores_v1"); } catch (e) {}
+    return SECTORES;
+  }
+  function cajaGeo(geom) {                                   // [s, n, w, e] en grados
+    let s = 90, n = -90, w = 180, e = -180;
+    const rec = c => { if (typeof c[0] === "number") { const lo = c[0], la = c[1]; s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); e = Math.max(e, lo); } else c.forEach(rec); };
+    rec(geom.coordinates); return [s, n, w, e];
+  }
+  const ESTILO_SECTOR = { color: "#E6007E", weight: 3, opacity: 0.95, fillColor: "#E6007E", fillOpacity: 0.05, dashArray: "10 6", interactive: false };
   let replicaL = null, replicaFondo = null, turnoCarga = 0;
   let turnoMapa = 0;                                   // si se vuelve a pintar mientras carga, solo vale el último
   function rgVisibles() {
@@ -7137,7 +7155,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const operarios = listaUsuarios().filter(u => (u.rol || "OPERARIO") === "OPERARIO");
     const cuenta = d && d.puntos ? d.puntos.reduce((m, p) => (m[p[0]] = (m[p[0]] || 0) + 1, m), {}) : {};
     const nCx = d && d.conex ? d.conex.filter(l => l.t === 1).length : 0, nEh = d && d.conex ? d.conex.filter(l => l.t === 2).length : 0;
-    const desde = !d ? "" : d.origen === "gps" ? "de tu ubicación" : d.origen === "nis" ? "del NIS " + escA(d.nisCentro || "") : "del punto elegido";
+    const desde = !d ? "" : d.origen === "gps" ? "de tu ubicación" : d.origen === "nis" ? "del NIS " + escA(d.nisCentro || "") : d.origen === "sector" ? "del centro del sector " + escA(d.sector || "") : "del punto elegido";
     const lista = d && d.nis ? d.nis : [], ver = state.mnCercaVer || 30;
     const modo = state.mnModo || "nis", mb = state.mnMedBusq;
     const muestra = k => `<canvas class="rg-muestra" data-k="${k}" width="44" height="22" aria-hidden="true"></canvas>`;
@@ -7148,13 +7166,18 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <div class="gis-panel">
           <div class="card p-4">
             <div class="flex items-center justify-between gap-2 mb-2"><label class="gis-lbl" style="margin:0" for="mnNis">Buscar por</label>
-              <div class="mn-modo" role="group" aria-label="Buscar por"><button class="mnModo" data-m="nis" aria-pressed="${modo === "nis"}">NIS</button><button class="mnModo" data-m="med" aria-pressed="${modo === "med"}">N° medidor</button></div></div>
+              <div class="mn-modo" role="group" aria-label="Buscar por"><button class="mnModo" data-m="nis" aria-pressed="${modo === "nis"}">NIS</button><button class="mnModo" data-m="med" aria-pressed="${modo === "med"}">N° medidor</button><button class="mnModo" data-m="sector" aria-pressed="${modo === "sector"}">Sector</button></div></div>
             <div class="flex gap-2">
               ${modo === "med" ? `<input id="mnNis" class="input" inputmode="text" autocapitalize="characters" maxlength="14" placeholder="Ej. DB24100687" value="${escA(state.mnMedQ || "")}" autocomplete="off" style="text-transform:uppercase">`
+                : modo === "sector" ? `<input id="mnNis" class="input" inputmode="numeric" maxlength="4" placeholder="N° de sector, ej. 9" value="${escA(state.mnSectorQ || "")}" autocomplete="off">`
                 : `<input id="mnNis" class="input" inputmode="numeric" maxlength="7" placeholder="7 dígitos, ej. 2848378" value="${escA(q)}" autocomplete="off">`}
               <button id="mnBuscar" class="btn-primary" style="width:auto;padding:0 18px">Buscar</button>
             </div>
-            <div id="mnEstado" class="text-sm mt-2" style="color:var(--ink-soft)">${modo === "med" ? (
+            <div id="mnEstado" class="text-sm mt-2" style="color:var(--ink-soft)">${modo === "sector" ? (
+              state.mnSectorBusq && state.mnSectorBusq.buscando ? "Buscando el sector…" : state.mnSectorBusq && state.mnSectorBusq.error ? `<span style="color:var(--danger);font-weight:600">${escA(state.mnSectorBusq.error)}</span>`
+              : state.mnSectorSel ? `Sector <b>${escA(state.mnSectorSel.sector)}</b> delimitado en el plano${d && d.origen === "sector" && d.totalNis != null ? ` · <b>${d.totalNis}</b> conexiones` : ""}.`
+              : "Escribe el número de sector: el plano se encuadra en su límite con todas sus conexiones.")
+              : modo === "med" ? (
               mb && mb.buscando ? "Buscando el medidor…" : mb && mb.error ? `<span style="color:var(--danger);font-weight:600">${escA(mb.error)}</span>`
               : mb && mb.nis === null ? `<span style="color:var(--danger);font-weight:600">El medidor ${escA(mb.m)} no está en la base.</span>`
               : mb && mb.nis ? `Medidor <b>${escA(mb.m)}</b> → NIS <b>${escA(mb.nis)}</b>${est === "noexiste" ? ` <span style="color:var(--danger)">(el NIS no está en la base)</span>` : mb.sinCoord ? ` <span style="color:#6B4A00">(el NIS no tiene coordenadas en la base: no se puede ubicar en el plano)</span>` : ""}`
@@ -7168,6 +7191,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             <div class="flex gap-2" style="flex-wrap:wrap">${RG_RADIOS.map(x => `<button class="gis-chip rgRadio" data-r="${x}" aria-pressed="${x === r}">${x} m</button>`).join("")}</div>
             <div id="rgEstado" class="text-sm mt-3" style="color:var(--ink-soft)">${
               d && d.cargando ? "Cargando plano…" : d && d.error ? `<span style="color:var(--danger);font-weight:600">${escA(d.error)}</span>`
+              : d && d.centro && d.origen === "sector" ? `<b style="color:var(--brand-dark)">${d.totalNis} NIS en todo el sector ${escA(d.sector || "")}</b>${d.lineas ? `<br>Redes en ${d.r} m ${desde}: ${d.lineas.length} tuberías · ${nCx} conexiones · ${cuenta.v || 0} válvulas · ${cuenta.a || 0} accesorios · ${cuenta.h || 0} hidrantes · ${(d.lotes || []).length} lotes` : ""}<br><span style="color:#6B4A00">Toca otro punto dentro del sector para cargar las redes ahí.</span>`
               : d && d.centro ? `<b style="color:var(--brand-dark)">${d.nis ? d.totalNis + " NIS · " : ""}${d.lineas ? `${d.lineas.length} tuberías · ${nCx} conexiones · ${nEh} empalmes · ${cuenta.v || 0} válvulas · ${cuenta.a || 0} accesorios · ${cuenta.h || 0} hidrantes · ${(d.lotes || []).length} lotes` : ""}</b><br>en ${d.r} m ${desde}`
               : "Buscando tu ubicación…"}${d && !d.cargando ? aviso(d.errorRedes) + aviso(d.errorNis) + aviso(d.avisoLotes) + aviso(d.avisoConex) : ""}</div>
             <div class="text-xs mt-2" style="color:var(--ink-soft)">Toca un NIS (cuadradito celeste) para ver sus datos. Usa ◎ para volver a tu ubicación o toca fuera del círculo para cargar el plano ahí.</div>
@@ -7202,8 +7226,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           </div>` : ""}
           ${lista.length ? `
           <div class="card p-4 mt-3" id="mnCercaCard">
-            <div class="gis-lbl">NIS en el radio</div>
-            <div class="text-sm" style="font-weight:700;color:var(--brand-dark)">${d.totalNis} conexi${d.totalNis === 1 ? "ón" : "ones"} a menos de ${d.r} m ${desde}</div>
+            <div class="gis-lbl">${d.origen === "sector" ? "NIS del sector" : "NIS en el radio"}</div>
+            <div class="text-sm" style="font-weight:700;color:var(--brand-dark)">${d.origen === "sector" ? `${d.totalNis} conexi${d.totalNis === 1 ? "ón" : "ones"} en el sector ${escA(d.sector || "")}` : `${d.totalNis} conexi${d.totalNis === 1 ? "ón" : "ones"} a menos de ${d.r} m ${desde}`}</div>
             <div class="mn-cerca-lista">${lista.slice(0, ver).map(x => `
               <button class="mn-cerca-item mnCercaNis" data-n="${x.nis}" aria-pressed="${x.nis === state.mnSel}">
                 <span class="mn-m">${x.m} m</span><span class="min-w-0"><b>NIS ${x.nis}</b><small>${escA(legibleBase(x.dir, "dir"))}${x.sec ? " · Sector " + escA(x.sec) : ""}</small></span>
@@ -7212,7 +7236,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           </div>` : ""}
           <div class="card p-4 mt-3">
             <div class="gis-lbl">Capas</div>
-            <div class="rg-capas">${RG_CAPAS.map(c => `<label class="rg-capa"><input type="checkbox" class="rgCapa" data-k="${c.k}" ${vis[c.k] ? "checked" : ""}>${c.k === "et" ? `<span class="rg-et">AC 100</span>` : muestra(c.k)}<span>${c.n}</span></label>`).join("")}</div>
+            <div class="rg-capas">${RG_CAPAS.map(c => `<label class="rg-capa"><input type="checkbox" class="rgCapa" data-k="${c.k}" ${vis[c.k] ? "checked" : ""}>${c.k === "et" ? `<span class="rg-et">AC 100</span>` : c.k === "sector" ? `<span style="display:inline-block;width:44px;height:22px;border:3px dashed #E6007E;border-radius:4px;background:rgba(230,0,126,.06)"></span>` : muestra(c.k)}<span>${c.n}</span></label>`).join("")}</div>
             <label class="text-sm flex items-center gap-2 mt-3" style="font-weight:600"><input type="checkbox" id="mnRuta" ${state.mnVerRuta ? "checked" : ""}> Mostrar mi ruta (${paradasRuta().length})</label>
           </div>
           <div class="card p-4 mt-3">
@@ -7249,7 +7273,21 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       } catch (e) { state.mnMedBusq = { m, error: e && e.code === "sin_base_medidor" ? "Falta cargar la carpeta ECRF_BASE_MEDIDOR en el Drive" : msgError(e) }; }
       if (state.vista === "PLANO_GIS") renderPlano();
     };
+    const buscarSector = async () => {
+      const v = inp.value.replace(/\D/g, "").slice(0, 4); state.mnSectorQ = v;
+      if (!v) { state.mnSectorBusq = { error: "Escribe el número de sector" }; return renderPlano(); }
+      if (!apiListo() || !enLinea()) { state.mnSectorBusq = { error: "Necesitas internet para cargar el sector" }; return renderPlano(); }
+      state.mnSectorBusq = { buscando: true }; renderPlano();
+      try {
+        const fc = await cargarSectores();
+        const f = fc.features.find(x => String(x.properties.sector) === String(Number(v)));
+        if (!f) { state.mnSectorBusq = { error: "El sector " + v + " no está en la capa de sectores" }; return renderPlano(); }
+        state.mnSectorBusq = null;
+        await cargarPlanoSector(String(Number(v)), f);
+      } catch (e) { state.mnSectorBusq = { error: msgError(e) }; if (state.vista === "PLANO_GIS") renderPlano(); }
+    };
     const buscar = async () => {
+      if ((state.mnModo || "nis") === "sector") return buscarSector();
       if ((state.mnModo || "nis") === "med") return buscarMedidor();
       const v = inp.value.replace(/\D/g, "").slice(0, 7); state.mnQuery = v;
       if (v.length !== 7) { renderPlano(); return; }
@@ -7258,6 +7296,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (state.vista === "PLANO_GIS") renderPlano();
     };
     inp.oninput = () => {
+      if ((state.mnModo || "nis") === "sector") { inp.value = inp.value.replace(/\D/g, "").slice(0, 4); state.mnSectorQ = inp.value; return; }
       if ((state.mnModo || "nis") === "med") { state.mnMedQ = inp.value.toUpperCase().replace(/\s+/g, ""); if (state.mnMedQ.length === 10) buscar(); return; }   // la mayoría de medidores tiene 10 caracteres
       inp.value = inp.value.replace(/\D/g, "").slice(0, 7); precargarNis(inp.value); if (inp.value.length === 7) buscar();
     };
@@ -7279,9 +7318,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.querySelectorAll(".rgRadio").forEach(b => b.onclick = () => {
       state.rgRadio = Number(b.dataset.r);
       const c = state.rgDatos && state.rgDatos.centro;
-      if (c) cargarPlano(c[0], c[1], state.rgDatos.origen, state.rgDatos.nisCentro); else renderPlano();
+      if (c && state.rgDatos.origen === "sector" && state.mnSectorSel) cargarPlanoSector(state.mnSectorSel.sector, state.mnSectorSel.geo, c);
+      else if (c) cargarPlano(c[0], c[1], state.rgDatos.origen, state.rgDatos.nisCentro); else renderPlano();
     });
-    document.querySelectorAll(".rgCapa").forEach(i => i.onchange = () => { rgVisibles()[i.dataset.k] = i.checked; if (replicaFondo) replicaFondo.redraw(); });
+    document.querySelectorAll(".rgCapa").forEach(i => i.onchange = () => {
+      rgVisibles()[i.dataset.k] = i.checked;
+      if (i.dataset.k === "sector") { if (sectorLayer && replicaL) { if (i.checked) sectorLayer.addTo(replicaL); else sectorLayer.remove(); } return; }
+      if (replicaFondo) replicaFondo.redraw();
+    });
     document.querySelectorAll(".mnCercaNis").forEach(b => b.onclick = () => elegirCercano(b.dataset.n));
     const mas = document.getElementById("mnCercaMas"); if (mas) mas.onclick = () => { state.mnCercaVer = ver + 30; renderPlano(); };
     document.querySelectorAll(".rg-muestra").forEach(c => dibujarMuestra(c));
@@ -7336,8 +7380,43 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     renderPlano();
   }
   // Carga a la vez las redes (servidor del Plano GIS) y los NIS de la base en el radio elegido
+  // Sector buscado: se dibuja su límite, se traen TODAS sus conexiones (nis_sector) y las redes en el radio alrededor del centro
+  async function cargarPlanoSector(sector, geo, centro) {
+    const r = state.rgRadio || RG_RADIO_DEF;
+    const caja = cajaGeo(geo.geometry);
+    const c = centro || [(caja[0] + caja[1]) / 2, (caja[2] + caja[3]) / 2];
+    state.mnSectorSel = { sector, geo, caja }; state.mnSel = null; state.mnQuery = "";
+    const turno = ++turnoCarga;
+    state.rgDatos = { ...(state.rgDatos || {}), cargando: true, error: null, origen: "sector", sector }; state.mnCercaVer = 30;
+    const est = document.getElementById("rgEstado"); if (est) est.textContent = "Cargando el sector " + sector + "…";
+    const est2 = document.getElementById("mnEstado"); if (est2) est2.textContent = "Cargando el sector " + sector + "…";
+    const [redes, nis] = await Promise.allSettled([
+      rdApi("gis_cerca", { lat: c[0].toFixed(6), lon: c[1].toFixed(6), r }),
+      apiGet({ action: "nis_sector", sec: sector, s: caja[0].toFixed(5), n: caja[1].toFixed(5), w: caja[2].toFixed(5), e: caja[3].toFixed(5) })
+    ]);
+    if (turno !== turnoCarga) return;
+    const nd = { centro: c, origen: "sector", sector, nisCentro: "", r, encuadrar: true, encuadrarSector: !centro };   // al buscar: todo el sector; al tocar dentro: el radio
+    if (redes.status === "fulfilled") {
+      const g = redes.value;
+      Object.assign(nd, { r: g.r, lineas: prepararLineas(g.lineas), puntos: g.puntos || [], lotes: prepararLotes(g.lotes), conex: prepararConex(g.conex), avisoLotes: g.avisoLotes || "", avisoConex: g.avisoConex || "" });
+    } else { const e = redes.reason; nd.errorRedes = e && e.code === "sin_replica" ? "Falta cargar la carpeta ECRF_REPLICA_GIS en el Drive" : msgError(e); }
+    if (nis.status === "fulfilled") {
+      const n = nis.value;
+      (n.items || []).forEach(x => {
+        if (NIS_REMOTO[x.nis] === undefined || NIS_REMOTO[x.nis] === null) NIS_REMOTO[x.nis] = datosNis(x);
+        if (x.dm !== undefined) NIS_COM[x.nis] = { dm: x.dm, dc: x.dc, fr: x.fr, hp: x.hp, med: x.med || "" };
+      });
+      guardarCacheNis();
+      nd.nis = (n.items || []).map(x => ({ ...x, m: Math.round(distKm({ lat: c[0], lon: c[1] }, { lat: x.lat, lon: x.lon }) * 1000) })).sort((a, b) => a.m - b.m);
+      nd.totalNis = n.total || nd.nis.length;
+    } else { const e = nis.reason; nd.errorNis = e && e.code === "sin_base_geo" ? "Falta cargar la base por ubicación (carpeta ECRF_BASE_GEO) en el Drive" : "NIS: " + ((e && e.message) || "no se pudieron cargar"); }
+    if (!nd.lineas && !nd.nis) { nd.error = nd.errorRedes || nd.errorNis; nd.errorRedes = nd.errorNis = ""; }
+    state.rgDatos = nd;
+    if (state.vista === "PLANO_GIS") renderPlano();
+  }
   async function cargarPlano(lat, lon, origen, nisCentro) {
     const r = state.rgRadio || RG_RADIO_DEF;
+    if (origen !== "mapa" || !state.mnSectorSel) state.mnSectorSel = null;   // el límite solo se ve al buscar por sector (al tocar dentro del sector se mantiene)
     if (!apiListo() || !enLinea()) { state.rgDatos = { error: "Necesitas internet para cargar el plano" }; return renderPlano(); }
     const turno = ++turnoCarga;
     state.rgDatos = { ...(state.rgDatos || {}), cargando: true, error: null }; state.mnCercaVer = 30;
@@ -7417,6 +7496,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (replicaL) { replicaL.remove(); replicaL = null; }
     replicaL = L.map("rgMapa", opcionesGiro("rgGiro", { zoomControl: true, maxZoom: 20 })); capaBase(replicaL);
     replicaFondo = new (CapaRedes())({ pane: "overlayPane" }).addTo(replicaL);
+    sectorLayer = state.mnSectorSel && state.mnSectorSel.geo ? L.geoJSON(state.mnSectorSel.geo, { style: ESTILO_SECTOR, interactive: false }) : null;   // se agrega al final, con la vista ya fijada
     if (d.centro) L.circle(d.centro, { radius: d.r, color: "#0B5FA5", weight: 2, dashArray: "6 6", fill: false, interactive: false }).addTo(replicaL);
     if (d.centro && d.origen === "mapa") L.circleMarker(d.centro, { radius: 5, color: "#fff", weight: 2, fillColor: "#0B5FA5", fillOpacity: 1, interactive: false }).addTo(replicaL);
     const u = state.gpsUltimo || (state.coords && state.coords.lat != null ? state.coords : null);
@@ -7461,7 +7541,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (c && replicaL.distance(ev.latlng, c) <= (state.rgDatos.r || r)) return;
       const btn = document.createElement("button");
       btn.className = "rg-aqui"; btn.type = "button"; btn.textContent = `◎ Cargar plano a ${r} m de aquí`;
-      btn.onclick = e => { e.stopPropagation(); replicaL.closePopup(); cargarPlano(ev.latlng.lat, ev.latlng.lng, "mapa"); };
+      btn.onclick = e => { e.stopPropagation(); replicaL.closePopup();
+        const S = state.mnSectorSel; if (S && !(ev.latlng.lat >= S.caja[0] && ev.latlng.lat <= S.caja[1] && ev.latlng.lng >= S.caja[2] && ev.latlng.lng <= S.caja[3])) state.mnSectorSel = null;
+        if (state.mnSectorSel) cargarPlanoSector(S.sector, S.geo, [ev.latlng.lat, ev.latlng.lng]); else cargarPlano(ev.latlng.lat, ev.latlng.lng, "mapa"); };
       L.popup({ closeButton: false, className: "rg-pop" }).setLatLng(ev.latlng).setContent(btn).openOn(replicaL);
     });
     // la mano sobre un NIS (en PC)
@@ -7470,6 +7552,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const f = e.target.closest(".mnIrForm"); if (f) irAFormularioConNis(f.dataset.f, f.dataset.n);
     });
     if (state.rgFoco && pinSel) { replicaL.setView(pinSel.getLatLng(), 19); pinSel.openPopup(); d.encuadrar = false; }
+    else if (d.encuadrar && d.encuadrarSector && sectorLayer) { replicaL.fitBounds(sectorLayer.getBounds(), { padding: [12, 12] }); d.encuadrar = false; }
     else if (d.centro && d.encuadrar) {
       replicaL.fitBounds(L.latLng(d.centro).toBounds(d.r * 2), { padding: [10, 10], maxZoom: 19 }); d.encuadrar = false;
       if (pinSel && d.origen === "nis") pinSel.openPopup();
@@ -7478,6 +7561,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (u) replicaL.setView([u.lat, u.lon], 17);
     else replicaL.setView([-12.06, -77.04], 12);
     state.rgFoco = false;
+    if (sectorLayer && rgVisibles().sector !== false) sectorLayer.addTo(replicaL);
     setTimeout(() => replicaL && replicaL.invalidateSize(), 150);
   }
 
