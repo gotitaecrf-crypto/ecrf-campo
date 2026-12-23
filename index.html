@@ -5615,6 +5615,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           P.filas[k] = { descanso: !!(g && g.descanso), items: items.length ? items.map(x => ({ sector: x.sector || "", centro: x.centro || "", distrito: x.distrito || "", localidad: x.localidad || "", direccion: x.direccion || "" })) : [progItemVacio()] };
         }
       });
+      if (r.programacion && !P.tocado) P.sinProg = !!r.programacion.sinProgramacion;
       if (P.paso === 1 && !(r.sinAsignar || []).length && r.programacion && !P.tocado) P.paso = 1;   // siempre se entra por las emergencias
     } catch (e) { P.cargando = false; P.error = msgError(e); }
     progPintar();
@@ -5666,7 +5667,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const centros = D.centros || [];
       const distritos = Array.from(new Set((NIS_DB || []).map(r => r.distrito).filter(Boolean))).sort();
       box.innerHTML = `${pasos}
-        <div class="card p-3 m-3"><div class="font-extrabold mb-1" style="color:var(--brand-dark)">DETECCIÓN DE FUGAS NO VISIBLES (PROGRAMACIÓN)</div>
+        <label class="pg-sinprog ${P.sinProg ? "on" : ""}"><input type="checkbox" id="progSinProg" ${P.sinProg ? "checked" : ""}>
+          <span><b>Hoy no hay programación de fugas no visibles</b><div class="text-xs" style="color:var(--ink-soft)">El PDF saldrá solo con las emergencias asignadas; las unidades de abajo no se usan.</div></span></label>
+        <div class="card p-3 m-3" ${P.sinProg ? 'style="display:none"' : ""}><div class="font-extrabold mb-1" style="color:var(--brand-dark)">DETECCIÓN DE FUGAS NO VISIBLES (PROGRAMACIÓN)</div>
           <div class="text-xs mb-2" style="color:var(--ink-soft)">Sector, centro de servicio y distrito son obligatorios para las ${unidades.length} unidades; localidad y dirección son opcionales. Si una unidad va a más de un sector, sepáralos con coma (343, 345). Al escribir el sector se completan solos el centro y el distrito (puedes corregirlos).</div>
           <datalist id="pgCentros">${centros.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
           <datalist id="pgDistritos">${distritos.map(c => `<option value="${escA(c)}">`).join("")}</datalist>
@@ -5703,6 +5706,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
       box.querySelectorAll(".pg-mas").forEach(b => b.onclick = () => { P.filas[b.dataset.k].items.push(progItemVacio()); P.tocado = true; progPintar(); });
       box.querySelectorAll(".pg-quitar").forEach(b => b.onclick = () => { P.filas[b.dataset.k].items.splice(+b.dataset.j, 1); P.tocado = true; progPintar(); });
+      document.getElementById("progSinProg").onchange = e => { P.sinProg = e.target.checked; P.tocado = true; progPintar(); };
       box.querySelectorAll(".pgDesc").forEach(c => c.onchange = () => { const F = P.filas[c.dataset.k]; F.descanso = c.checked; if (!F.items.length) F.items = [progItemVacio()]; P.tocado = true; progPintar(); });
       document.getElementById("progAtras").onclick = () => { P.paso = 1; progPintar(); window.scrollTo(0, 0); };
       document.getElementById("progGuardar").onclick = progGuardar;
@@ -5714,7 +5718,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="card p-4 m-3 text-center">
         <div style="width:56px;height:56px;border-radius:50%;background:#DDF3E7;color:#12813F;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:4px auto 10px">✓</div>
         <div style="font-size:20px;font-weight:800;color:var(--brand-dark)">Programación del ${escA(R.fecha || D.fecha)} generada</div>
-        <div class="text-sm mt-1" style="color:var(--ink-soft)">${unidades.filter(u => ["lista", "descanso"].includes(progEstadoU(P.filas[progKey(u)]))).length} unidades en el PDF · ${R.nEmergencias || 0} emergencias asignadas.${R.correo ? " PDF enviado a <b>" + escA(R.correo) + "</b>." : ""}</div>
+        <div class="text-sm mt-1" style="color:var(--ink-soft)">${P.sinProg ? "Sin programación de fugas no visibles hoy" : unidades.filter(u => ["lista", "descanso"].includes(progEstadoU(P.filas[progKey(u)]))).length + " unidades en el PDF"} · ${R.nEmergencias || 0} emergencias asignadas.${R.correo ? " PDF enviado a <b>" + escA(R.correo) + "</b>." : ""}</div>
         ${R.enlace ? `<a class="btn-primary w-full mt-3" style="display:block;text-align:center;text-decoration:none;min-height:50px;line-height:50px" href="${escA(R.enlace)}" target="_blank" rel="noopener">📄 Ver PDF</a>` : ""}
         <div class="flex gap-2 mt-3"><button id="progEditar" class="btn-ghost w-full">✏️ Editar la programación</button><button id="progSalir" class="btn-ghost w-full">Inicio</button></div>
       </div>`;
@@ -5728,6 +5732,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function progCompleta() {
     const P = state.prog, D = P.datos; if (!D) return false;
+    if (P.sinProg) return true;
     const ests = (D.unidades || []).map(u => progEstadoU(P.filas[progKey(u)] || { items: [] }));
     return ests.length > 0 && !ests.includes("falta") && ests.some(e => e === "lista" || e === "descanso");
   }
@@ -5738,9 +5743,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     try {
       const filas = D.unidades.map(u => { const f = P.filas[progKey(u)]; return { etiqueta: u.etiqueta, codigo: u.codigo, placa: u.placa, descanso: !!f.descanso,
         items: f.descanso ? [] : f.items.filter(x => !progItemVacioQ(x)).map(x => ({ sector: x.sector.trim(), centro: x.centro.trim(), distrito: x.distrito.trim(), localidad: (x.localidad || "").trim(), direccion: (x.direccion || "").trim() })) }; });
-      const r = await rdApi("prog_guardar", { filas });
+      const r = await rdApi("prog_guardar", { filas: P.sinProg ? [] : filas, sinProgramacion: !!P.sinProg });
       P.resultado = r; P.paso = 3;
-      D.programacion = { filas, enlace: r.enlace, actualizadoEn: r.actualizadoEn };
+      D.programacion = { filas: P.sinProg ? [] : filas, sinProgramacion: !!P.sinProg, enlace: r.enlace, actualizadoEn: r.actualizadoEn };
       toast("Programación guardada ✅");
     } catch (e) {
       P.msg = msgError(e);
@@ -5757,6 +5762,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       .pg-sa{background:#fff;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px;color:var(--ink)}
       .pg-ok{margin:12px;background:#DDF3E7;border:1.5px solid #9AD6B2;color:#12613B;border-radius:14px;padding:12px;font-size:13.5px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
       .pg-u{border:1.5px solid var(--line,#E2E8F0);border-radius:12px;padding:10px;margin-bottom:10px;background:#fff}
+      .pg-sinprog{display:flex;gap:10px;align-items:flex-start;margin:12px 12px 0;padding:12px;border:1.5px solid var(--line,#E2E8F0);border-radius:14px;background:#fff;font-size:14px;cursor:pointer}
+      .pg-sinprog input{width:22px;height:22px;margin-top:1px;flex:none}.pg-sinprog.on{border-color:#B45309;background:#FFF6E0}
       .pg-u.falta{border-color:#F3C77A;background:#FFFBF2}.pg-u.lista{border-color:#9AD6B2}.pg-u.descanso{border-color:#B6C2CF;background:#F3F5F7}
       .pg-est{font-size:12px;font-weight:700;color:#5B6B7B;margin:-2px 0 8px}.pg-u.lista .pg-est{color:#12813F}.pg-u.falta .pg-est{color:#8E2019}
       .pg-lugar{border-top:1px dashed var(--line,#E2E8F0);padding-top:8px;margin-top:8px}.pg-lugar:first-child{border-top:0;padding-top:0;margin-top:0}
@@ -7481,10 +7488,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   // el NIS más cercano al punto tocado (a menos de 14 px en pantalla)
   function nisTocado(latlng) {
     const d = state.rgDatos;
-    if (!replicaL || !d || !d.nis || !rgVisibles().nis || replicaL.getZoom() < 15) return null;
+    if (!replicaL || !d || !d.nis || !rgVisibles().nis || replicaL.getZoom() < 14) return null;
     const p = replicaL.latLngToContainerPoint(latlng);
     let mejor = null, md = 14;
-    d.nis.forEach(x => { const q = replicaL.latLngToContainerPoint([x.lat, x.lon]); const dd = Math.hypot(q.x - p.x, q.y - p.y); if (dd < md) { md = dd; mejor = x; } });
+    const cand = [];
+    if (d._nisIdx) { const ca = Math.floor(latlng.lat / 0.002), co = Math.floor(latlng.lng / 0.002); for (let a = ca - 1; a <= ca + 1; a++) for (let o = co - 1; o <= co + 1; o++) { const l = d._nisIdx.get(a + "_" + o); if (l) cand.push(...l); } }
+    (cand.length ? cand : d.nis).forEach(x => { const q = replicaL.latLngToContainerPoint([x.lat, x.lon]); const dd = Math.hypot(q.x - p.x, q.y - p.y); if (dd < md) { md = dd; mejor = x; } });
     return mejor;
   }
   async function pintarPlano(sel) {
@@ -7576,7 +7585,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       try {
         const x = t.getContext("2d"); x.scale(dpr, dpr);
         const m = this._map, z = c.z, ox = c.x * 256, oy = c.y * 256, vis = rgVisibles();
-        const xy = (la, lo) => { const p = m.project([la, lo], z); return [p.x - ox, p.y - oy]; };
+        // proyección Web Mercator directa (mucho más rápida que m.project en el celular)
+        const ESC = 256 * Math.pow(2, z), RAD = Math.PI / 180;
+        const xy = (la, lo) => { const sn = Math.sin(la * RAD); return [(lo + 180) / 360 * ESC - ox, (0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * ESC - oy]; };
         const marg = 70;                                                   // para etiquetas e íconos que cruzan el borde
         const nw = m.unproject([ox - marg, oy - marg], z), se = m.unproject([ox + 256 + marg, oy + 256 + marg], z);
         const dentro = (la, lo) => la <= nw.lat && la >= se.lat && lo >= nw.lng && lo <= se.lng;
@@ -7650,15 +7661,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           x.restore();
         });
         // 5) NIS de la base: cuadraditos celestes encima de todo (son los únicos que se pueden tocar)
-        if (vis.nis && d.nis && z >= 15) {
-          const s = z >= 18 ? 12 : z >= 17 ? 10 : 7;
-          x.fillStyle = COLOR_CONEXION; x.strokeStyle = "#fff"; x.lineWidth = 1.5;
-          d.nis.forEach(n => {
-            if (n.nis === state.mnSel || !dentro(n.lat, n.lon)) return;
-            const [px, py] = xy(n.lat, n.lon);
-            x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 2;
-            x.fillRect(px - s / 2, py - s / 2, s, s); x.shadowBlur = 0; x.strokeRect(px - s / 2, py - s / 2, s, s);
-          });
+        if (vis.nis && d.nis && z >= 14) {
+          const s = z >= 18 ? 12 : z >= 17 ? 10 : z >= 15 ? 7 : 5;
+          // índice por celditas de 0,002° (se arma una vez por carga): cada cuadro del mapa solo recorre sus NIS
+          if (!d._nisIdx) { d._nisIdx = new Map(); d.nis.forEach(n => { const k = Math.floor(n.lat / 0.002) + "_" + Math.floor(n.lon / 0.002); const a = d._nisIdx.get(k); if (a) a.push(n); else d._nisIdx.set(k, [n]); }); }
+          x.fillStyle = COLOR_CONEXION; x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = 1;
+          for (let ca = Math.floor(se.lat / 0.002); ca <= Math.floor(nw.lat / 0.002); ca++) for (let co = Math.floor(nw.lng / 0.002); co <= Math.floor(se.lng / 0.002); co++) {
+            const lista = d._nisIdx.get(ca + "_" + co); if (!lista) continue;
+            lista.forEach(n => {
+              if (n.nis === state.mnSel || !dentro(n.lat, n.lon)) return;
+              const [px, py] = xy(n.lat, n.lon);
+              x.fillRect(px - s / 2, py - s / 2, s, s); x.strokeRect(px - s / 2, py - s / 2, s, s);
+            });
+          }
         }
       } catch (e) { console.warn("plano GIS", e); }
       return t;
