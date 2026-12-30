@@ -7197,7 +7197,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             <div class="gis-lbl">Radio de carga</div>
             <div class="flex gap-2" style="flex-wrap:wrap">${RG_RADIOS.map(x => `<button class="gis-chip rgRadio" data-r="${x}" aria-pressed="${x === r}">${x} m</button>`).join("")}</div>
             <div id="rgEstado" class="text-sm mt-3" style="color:var(--ink-soft)">${
-              d && d.cargando ? "Cargando plano…" : d && d.error ? `<span style="color:var(--danger);font-weight:600">${escA(d.error)}</span>`
+              d && d.cargando ? (d.centro && (d.lineas || d.nis) ? "Cargando lo que falta…" : "Cargando plano…") : d && d.error ? `<span style="color:var(--danger);font-weight:600">${escA(d.error)}</span>`
               : d && d.centro && d.origen === "sector" ? `<b style="color:var(--brand-dark)">${d.totalNis} NIS en todo el sector ${escA(d.sector || "")}</b>${d.lineas ? `<br>Redes en ${d.r} m ${desde}: ${d.lineas.length} tuberías · ${nCx} conexiones · ${cuenta.v || 0} válvulas · ${cuenta.a || 0} accesorios · ${cuenta.h || 0} hidrantes · ${(d.lotes || []).length} lotes` : ""}<br><span style="color:#6B4A00">Toca otro punto dentro del sector para cargar las redes ahí.</span>`
               : d && d.centro ? `<b style="color:var(--brand-dark)">${d.nis ? d.totalNis + " NIS · " : ""}${d.lineas ? `${d.lineas.length} tuberías · ${nCx} conexiones · ${nEh} empalmes · ${cuenta.v || 0} válvulas · ${cuenta.a || 0} accesorios · ${cuenta.h || 0} hidrantes · ${(d.lotes || []).length} lotes` : ""}</b><br>en ${d.r} m ${desde}`
               : "Buscando tu ubicación…"}${d && !d.cargando ? aviso(d.errorRedes) + aviso(d.errorNis) + aviso(d.avisoLotes) + aviso(d.avisoConex) : ""}</div>
@@ -7421,43 +7421,67 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     state.rgDatos = nd;
     if (state.vista === "PLANO_GIS") renderPlano();
   }
+  // Memoria local del plano: las redes y los NIS de cada punto ya cargado se guardan en el celular (IndexedDB) por unos días,
+  // así al volver a una zona visitada el plano aparece al instante sin pedir nada al servidor (las redes casi no cambian).
+  const PLANO_CACHE_MS = 3 * 86400000, PLANO_CACHE_MAX = 60;
+  const clavePlano = (lat, lon, r) => "plano_" + (Math.round(lat * 2000) / 2000).toFixed(4) + "_" + (Math.round(lon * 2000) / 2000).toFixed(4) + "_" + r;   // celdas de ≈ 55 m
+  async function planoGuardado(k) {
+    try { const c = await IDB.kget(k); if (c && c.en && Date.now() - c.en < PLANO_CACHE_MS) return c; } catch (e) {}
+    return null;
+  }
+  async function guardarPlano(k, redes, nis) {
+    try {
+      await IDB.kput({ en: Date.now(), redes, nis }, k);
+      let idx = (await IDB.kget("plano_idx")) || []; idx = idx.filter(x => x !== k); idx.push(k);
+      while (idx.length > PLANO_CACHE_MAX) { const v = idx.shift(); try { await IDB.kput(null, v); } catch (e) {} }
+      await IDB.kput(idx, "plano_idx");
+    } catch (e) {}
+  }
+  function aplicarRedes(nd, g) {
+    Object.assign(nd, { r: g.r, lineas: prepararLineas(g.lineas), puntos: g.puntos || [], lotes: prepararLotes(g.lotes), conex: prepararConex(g.conex),
+                        avisoLotes: g.avisoLotes || "", avisoConex: g.avisoConex || "" });
+  }
+  function aplicarNis(nd, n) {
+    // lo encontrado queda guardado como cualquier NIS consultado (sirve sin internet y para los formularios)
+    (n.items || []).forEach(x => {
+      if (NIS_REMOTO[x.nis] === undefined || NIS_REMOTO[x.nis] === null) NIS_REMOTO[x.nis] = datosNis(x);
+      if (x.dm !== undefined) NIS_COM[x.nis] = { dm: x.dm, dc: x.dc, fr: x.fr, hp: x.hp, med: x.med || "" };
+    });
+    guardarCacheNis();
+    nd.nis = n.items || []; nd.totalNis = n.total || nd.nis.length;
+  }
   async function cargarPlano(lat, lon, origen, nisCentro) {
     const r = state.rgRadio || RG_RADIO_DEF;
     if (origen !== "mapa" || !state.mnSectorSel) state.mnSectorSel = null;   // el límite solo se ve al buscar por sector (al tocar dentro del sector se mantiene)
-    if (!apiListo() || !enLinea()) { state.rgDatos = { error: "Necesitas internet para cargar el plano" }; return renderPlano(); }
     const turno = ++turnoCarga;
+    const k = clavePlano(lat, lon, r), guardado = await planoGuardado(k);
+    if (turno !== turnoCarga) return;
+    const nd = { centro: [lat, lon], origen, nisCentro: nisCentro || "", r, encuadrar: true };
+    if (guardado && guardado.redes && guardado.nis) {               // ya lo tenemos en el celular: sale al instante
+      aplicarRedes(nd, guardado.redes); aplicarNis(nd, guardado.nis);
+      state.rgDatos = nd; if (state.vista === "PLANO_GIS") renderPlano();
+      return;
+    }
+    if (!apiListo() || !enLinea()) { state.rgDatos = { error: "Necesitas internet para cargar el plano" }; return renderPlano(); }
     state.rgDatos = { ...(state.rgDatos || {}), cargando: true, error: null }; state.mnCercaVer = 30;
     const est = document.getElementById("rgEstado"); if (est) est.textContent = "Cargando plano…";
-    const [redes, nis] = await Promise.allSettled([
-      rdApi("gis_cerca", { lat: lat.toFixed(6), lon: lon.toFixed(6), r }),
-      apiGet({ action: "nis_cerca", lat: lat.toFixed(6), lon: lon.toFixed(6), r: Math.min(300, r) })
-    ]);
-    if (turno !== turnoCarga) return;                  // ya se pidió otro punto o radio
-    const nd = { centro: [lat, lon], origen, nisCentro: nisCentro || "", r, encuadrar: true };
-    if (redes.status === "fulfilled") {
-      const g = redes.value;
-      Object.assign(nd, { r: g.r, lineas: prepararLineas(g.lineas), puntos: g.puntos || [], lotes: prepararLotes(g.lotes), conex: prepararConex(g.conex),
-                          avisoLotes: g.avisoLotes || "", avisoConex: g.avisoConex || "" });
-    } else {
-      const e = redes.reason;
+    // los dos pedidos van en paralelo y el plano se pinta con el primero que llegue; el otro se agrega cuando llega
+    let redesOk = null, nisOk = null, pendientes = 2, pintado = false;
+    const pintar = () => {
+      if (turno !== turnoCarga) return;
+      if (pendientes === 0 && !nd.lineas && !nd.nis) { nd.error = nd.errorRedes || nd.errorNis; nd.errorRedes = nd.errorNis = ""; }
+      nd.cargando = pendientes > 0;
+      if (pintado) nd.encuadrar = false;                               // el segundo pintado no mueve el mapa
+      state.rgDatos = nd; pintado = true;
+      if (state.vista === "PLANO_GIS") renderPlano();
+      if (pendientes === 0 && redesOk && nisOk) guardarPlano(k, redesOk, nisOk);
+    };
+    rdApi("gis_cerca", { lat: lat.toFixed(6), lon: lon.toFixed(6), r }).then(g => { redesOk = g; aplicarRedes(nd, g); }, e => {
       nd.errorRedes = e && e.code === "sin_replica" ? "Falta cargar la carpeta ECRF_REPLICA_GIS en el Drive" : msgError(e);
-    }
-    if (nis.status === "fulfilled") {
-      const n = nis.value;
-      // lo encontrado queda guardado como cualquier NIS consultado (sirve sin internet y para los formularios)
-      (n.items || []).forEach(x => {
-        if (NIS_REMOTO[x.nis] === undefined || NIS_REMOTO[x.nis] === null) NIS_REMOTO[x.nis] = datosNis(x);
-        if (x.dm !== undefined) NIS_COM[x.nis] = { dm: x.dm, dc: x.dc, fr: x.fr, hp: x.hp, med: x.med || "" };
-      });
-      guardarCacheNis();
-      nd.nis = n.items || []; nd.totalNis = n.total || nd.nis.length;
-    } else {
-      const e = nis.reason;
+    }).then(() => { pendientes--; pintar(); });
+    apiGet({ action: "nis_cerca", lat: lat.toFixed(6), lon: lon.toFixed(6), r: Math.min(300, r) }).then(n => { nisOk = n; aplicarNis(nd, n); }, e => {
       nd.errorNis = e && e.code === "sin_base_geo" ? "Falta cargar la base por ubicación (carpeta ECRF_BASE_GEO) en el Drive" : "NIS: " + ((e && e.message) || "no se pudieron cargar");
-    }
-    if (!nd.lineas && !nd.nis) { nd.error = nd.errorRedes || nd.errorNis; nd.errorRedes = nd.errorNis = ""; }
-    state.rgDatos = nd;
-    if (state.vista === "PLANO_GIS") renderPlano();
+    }).then(() => { pendientes--; pintar(); });
   }
   // lotes: se decodifican los anillos (diferencias × 1e6) y se calcula su caja
   function prepararLotes(ls) {
