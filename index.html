@@ -7560,15 +7560,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     replicaL.getContainer().addEventListener("click", e => {
       const f = e.target.closest(".mnIrForm"); if (f) irAFormularioConNis(f.dataset.f, f.dataset.n);
     });
-    if (state.rgFoco && pinSel) { replicaL.setView(pinSel.getLatLng(), 19); pinSel.openPopup(); d.encuadrar = false; }
-    else if (d.encuadrar && d.encuadrarSector && sectorLayer) { replicaL.fitBounds(sectorLayer.getBounds(), { padding: [12, 12] }); d.encuadrar = false; }
-    else if (d.centro && d.encuadrar) {
-      replicaL.fitBounds(L.latLng(d.centro).toBounds(d.r * 2), { padding: [10, 10], maxZoom: 19 }); d.encuadrar = false;
-      if (pinSel && d.origen === "nis") pinSel.openPopup();
-    }
-    else if (vista) replicaL.setView(vista.c, vista.z);
-    else if (u) replicaL.setView([u.lat, u.lon], 17);
-    else replicaL.setView([-12.06, -77.04], 12);
+    // Primero una vista inicial (el mapa necesita centro y zoom antes de encuadrar: con el mapa girado, fitBounds en un mapa
+    // recién creado lanzaba «Set map center and zoom first» y el plano quedaba en blanco). Luego se afina el encuadre.
+    const inicial = d.centro ? [d.centro, 17] : vista ? [vista.c, vista.z] : u ? [[u.lat, u.lon], 17] : [[-12.06, -77.04], 12];
+    replicaL.setView(inicial[0], inicial[1], { animate: false });
+    try {
+      if (state.rgFoco && pinSel) { replicaL.setView(pinSel.getLatLng(), 19, { animate: false }); pinSel.openPopup(); d.encuadrar = false; }
+      else if (d.encuadrar && d.encuadrarSector && sectorLayer) { replicaL.fitBounds(sectorLayer.getBounds(), { padding: [12, 12], animate: false }); d.encuadrar = false; }
+      else if (d.centro && d.encuadrar) {
+        replicaL.fitBounds(L.latLng(d.centro).toBounds(d.r * 2), { padding: [10, 10], maxZoom: 19, animate: false }); d.encuadrar = false;
+        if (pinSel && d.origen === "nis") pinSel.openPopup();
+      }
+      else if (vista) replicaL.setView(vista.c, vista.z, { animate: false });
+    } catch (e) { console.warn("Plano GIS: no se pudo encuadrar", e); d.encuadrar = false; }
     state.rgFoco = false;
     if (sectorLayer && rgVisibles().sector !== false) sectorLayer.addTo(replicaL);
     setTimeout(() => replicaL && replicaL.invalidateSize(), 150);
