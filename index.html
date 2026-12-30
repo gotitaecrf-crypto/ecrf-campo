@@ -2696,6 +2696,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     : `https://www.google.com/maps/dir/?api=1${yo ? `&origin=${yo.lat},${yo.lon}` : ""}&destination=${lat},${lon}&travelmode=driving`;
   function abrirNav(app, lat, lon, yo) { const a = document.createElement("a"); a.href = urlNav(app, lat, lon, yo); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
   function irConApp(lat, lon, yo) {
+    // Android: enlace «geo:» → el propio teléfono muestra «Abrir con… Google Maps / Waze · Solo una vez / Siempre» (como el correo)
+    if (/Android/i.test(navigator.userAgent)) { location.href = "geo:" + Number(lat).toFixed(6) + "," + Number(lon).toFixed(6) + "?q=" + Number(lat).toFixed(6) + "," + Number(lon).toFixed(6); return; }
+    // iPhone: no tiene ese selector; se usa el menú propio de la app
     const fija = appNav();
     if (fija) return abrirNav(fija, lat, lon, yo);
     document.querySelectorAll(".appNavOvl").forEach(e => e.remove());
@@ -9671,7 +9674,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <select id="ccLab" class="cc-sel" aria-label="Laboratorio"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
       <button class="cc-asig" id="ccAsig">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button>
       <a class="cc-llegar" id="ccLlegar" href="${llegar}" target="_blank" rel="noopener">${icoApp(appNav() === "waze" ? "waze" : "maps")}Cómo llegar${appNav() ? ` · ${appNav() === "waze" ? "Waze" : "Google Maps"}` : ""}</a>
-      ${appNav() ? `<div class="text-xs mt-1" style="color:var(--ink-soft);text-align:center">Siempre con ${appNav() === "waze" ? "Waze" : "Google Maps"} · <a href="#" id="ccNavCambiar" style="color:var(--brand);font-weight:700">cambiar</a></div>` : ""}
+      ${appNav() && !/Android/i.test(navigator.userAgent) ? `<div class="text-xs mt-1" style="color:var(--ink-soft);text-align:center">Siempre con ${appNav() === "waze" ? "Waze" : "Google Maps"} · <a href="#" id="ccNavCambiar" style="color:var(--brand);font-weight:700">cambiar</a></div>` : ""}
       <div class="cc-msg" id="ccMsg"></div>` : ""}
     </div>`;
   }
