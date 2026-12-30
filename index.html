@@ -2688,6 +2688,37 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ov.querySelectorAll(".appCorreoOp").forEach(b => b.onclick = () => { ov.remove(); correoFuga(reg, b.dataset.app); });
   }
 
+  // ---- Cómo llegar: elegir Google Maps o Waze (una vez o siempre) ----
+  const CLAVE_APP_NAV = "ecrf_app_nav";
+  const appNav = () => { const v = leerLS(CLAVE_APP_NAV, ""); return v === "maps" || v === "waze" ? v : ""; };
+  const urlNav = (app, lat, lon, yo) => app === "waze"
+    ? "https://waze.com/ul?ll=" + Number(lat).toFixed(6) + "%2C" + Number(lon).toFixed(6) + "&navigate=yes"
+    : `https://www.google.com/maps/dir/?api=1${yo ? `&origin=${yo.lat},${yo.lon}` : ""}&destination=${lat},${lon}&travelmode=driving`;
+  function abrirNav(app, lat, lon, yo) { const a = document.createElement("a"); a.href = urlNav(app, lat, lon, yo); a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+  function irConApp(lat, lon, yo) {
+    const fija = appNav();
+    if (fija) return abrirNav(fija, lat, lon, yo);
+    document.querySelectorAll(".appNavOvl").forEach(e => e.remove());
+    const ov = document.createElement("div"); ov.className = "appNavOvl";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    const op = (k, t, sub) => `<button class="appNavOp" data-app="${k}" style="display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:#fff;font-size:16px;font-weight:700;color:var(--ink);text-align:left">${icoApp(k)}<span style="flex:1"><span style="display:block">${t}</span><span style="display:block;font-size:12px;font-weight:500;color:var(--ink-soft)">${sub}</span></span></button>`;
+    ov.innerHTML = `<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:520px;overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0)">
+        <div style="padding:14px 16px 6px;font-weight:800;color:var(--brand-dark)">Cómo llegar con…</div>
+        ${op("maps", "Google Maps", "Ruta en auto desde tu ubicación")}
+        ${op("waze", "Waze", "Navegación con tráfico en tiempo real")}
+        <label style="display:flex;align-items:center;gap:10px;padding:12px 16px;font-size:14px;color:var(--ink)"><input type="checkbox" id="appNavSiempre" style="width:20px;height:20px">Usar siempre esta app (no volver a preguntar)</label>
+        <button class="appNavCancel" style="width:100%;padding:14px;border:0;background:#F3F5F7;font-size:15px;font-weight:700;color:var(--ink-soft)">Cancelar</button>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
+    ov.querySelector(".appNavCancel").onclick = () => ov.remove();
+    ov.querySelectorAll(".appNavOp").forEach(b => b.onclick = () => {
+      const app = b.dataset.app, siempre = ov.querySelector("#appNavSiempre").checked;
+      if (siempre) guardarLS(CLAVE_APP_NAV, app);
+      ov.remove(); abrirNav(app, lat, lon, yo);
+    });
+  }
+
   function renderNuevo() {
     if (state.nisSel && state.horaFijadaPara !== state.nisSel.nis) {
       state.horaFijadaPara = state.nisSel.nis;
@@ -9639,7 +9670,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       ${f.clase !== "atendida" ? `
       <select id="ccLab" class="cc-sel" aria-label="Laboratorio"><option value="">Elige el laboratorio…</option>${labs.map(l => `<option ${f.asignado && f.asignado.lab === l ? "selected" : ""}>${escA(l)}</option>`).join("")}</select>
       <button class="cc-asig" id="ccAsig">${f.asignado ? "Cambiar laboratorio" : "Asignar laboratorio"}</button>
-      <a class="cc-llegar" id="ccLlegar" href="${llegar}" target="_blank" rel="noopener">${icoApp("maps")}Cómo llegar</a>
+      <a class="cc-llegar" id="ccLlegar" href="${llegar}" target="_blank" rel="noopener">${icoApp(appNav() === "waze" ? "waze" : "maps")}Cómo llegar${appNav() ? ` · ${appNav() === "waze" ? "Waze" : "Google Maps"}` : ""}</a>
+      ${appNav() ? `<div class="text-xs mt-1" style="color:var(--ink-soft);text-align:center">Siempre con ${appNav() === "waze" ? "Waze" : "Google Maps"} · <a href="#" id="ccNavCambiar" style="color:var(--brand);font-weight:700">cambiar</a></div>` : ""}
       <div class="cc-msg" id="ccMsg"></div>` : ""}
     </div>`;
   }
@@ -9647,6 +9679,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const cont = popup.getElement(); if (!cont) return;
     const cod = cont.querySelector("#ccCod");   // código subrayado: abre la ficha completa de la fuga (como en Incidencias SGIO)
     if (cod) cod.onclick = e => { e.preventDefault(); abrirFichaFuga(f.cod, f.registro || f.revision || "", cod); };
+    // «Cómo llegar»: pregunta con qué app (Google Maps o Waze); si el usuario marcó «siempre», abre directo
+    const ll = cont.querySelector("#ccLlegar");
+    if (ll) ll.onclick = e => { e.preventDefault(); irConApp(f.lat, f.lon, state.ccYo || (state.gpsUltimo && state.gpsUltimo.lat != null ? state.gpsUltimo : null)); };
+    const cam = cont.querySelector("#ccNavCambiar");
+    if (cam) cam.onclick = e => { e.preventDefault(); guardarLS(CLAVE_APP_NAV, ""); popup.setContent(ventanaCC(f)); activarVentanaCC(f, popup); toast("Listo: la próxima vez te preguntará con qué app ir"); };
     const btn = cont.querySelector("#ccAsig"); if (!btn) return;
     btn.onclick = () => asignarCC(f, cont.querySelector("#ccLab"), btn, cont.querySelector("#ccMsg"), () => { popup.setContent(ventanaCC(f)); activarVentanaCC(f, popup); });
   }
